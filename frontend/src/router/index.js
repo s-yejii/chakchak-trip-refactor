@@ -90,8 +90,6 @@ const routes = [
   { path: '/shorts', component: () => import('@/views/after/ShortsView.vue'), meta: { parent: '/album', owner: 5, title: 'S19-d 추억 쇼츠' } },
   { path: '/my/card', component: () => import('@/views/after/CardAddView.vue'), meta: { parent: '/my', owner: 5, title: 'S21-d 카드사 연결' } },
 
-  // 개발용: 전체 화면 목록
-  { path: '/screens', component: () => import('@/views/ScreenListView.vue'), meta: { title: '전체 화면 목록' } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

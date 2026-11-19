@@ -39,7 +39,7 @@ import com.tripbiseo.live.service.TrackService;
 
 import lombok.RequiredArgsConstructor;
 
-/** ④ 여행 중 화면. 모든 요청 본문에 지금 위치(lat, lng)가 들어 있어요 */
+/** 여행 중 화면. 모든 요청 본문에 지금 위치(lat, lng)가 들어 있어요 */
 @RestController
 @RequestMapping("/api/trips/{id}/live")
 @RequiredArgsConstructor
@@ -65,25 +65,25 @@ public class LiveController {
         return statusService.getStatus(loginUser.id(), id, request);
     }
 
-    /** 여행 중 채팅 */
+    /** 여행 중 채팅인데 text-to-sql이랑 rag 여기로 요청 들어옴 */
     @PostMapping("/assist")
     public AssistResponse assist(@PathVariable long id, @RequestBody AssistRequest request) {
         return liveService.assist(loginUser.id(), id, request);
     }
 
-    /** 반경 안 평점 상위 3곳 추천 */
+    /** 내 반경 안 평점 상위 3곳 추천해줄때 요청 들어옴 */
     @PostMapping("/recommend")
     public RecommendResponse recommend(@PathVariable long id, @RequestBody RecommendRequest request) {
         return liveService.recommend(loginUser.id(), id, request);
     }
 
-    /** 추천 장소를 다음 일정으로 넣기 */
+    /** 추천 장소를 다음 일정으로 넣기 (바로 다음 일정으로 고정적으로 넣음) */
     @PostMapping("/insert")
     public InsertResponse addRecommendedPlace(@PathVariable long id, @RequestBody InsertRequest request) {
         return liveService.addRecommendedPlace(loginUser.id(), id, request);
     }
 
-    /** 못 가게 된 일정 빼고 다음 장소로 (놓친 예약, 11/12) */
+    /** 못 가게 된 일정 빼고 다음 장소로 이동할 때 요청 들어옴 */
     @PostMapping("/skip")
     public InsertResponse skipStop(@PathVariable long id, @RequestBody SkipRequest request) {
         return liveService.skipStop(loginUser.id(), id, request);
@@ -101,13 +101,13 @@ public class LiveController {
         return alternativeService.applyAlternative(loginUser.id(), id, request);
     }
 
-    /** 사용자가 고친 남은 일정 계산 (저장 안 함) */
+    /** 사용자가 고친 남은 일정 계산 (계산만 하고 db엔 안씀, 확정은 /apply 몫) */
     @PostMapping("/preview")
     public Alternative previewAlternative(@PathVariable long id, @RequestBody PreviewRequest request) {
         return alternativeService.previewAlternative(loginUser.id(), id, request);
     }
 
-    /** 링크로 찾은 장소를 남은 일정에 넣어 보기 (저장 안 함) */
+    /** 링크로 찾은 장소를 남은 일정에 넣어 보기 (계산만 하고 db엔 안씀, 확정은 /apply 몫) */
     @PostMapping("/link-fit")
     public LinkFitResponse fitLinkPlace(@PathVariable long id, @RequestBody LinkFitRequest request) {
         return liveLinkService.fitPlace(loginUser.id(), id, request);
