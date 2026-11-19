@@ -1,4 +1,3 @@
-# 착착트립 서버(Spring Boot) 이미지 (11/16 ④ 신예지)
 #   1단계(build): Maven으로 jar 만들기   2단계: jar만 Java 17 실행 이미지에 담기 (이미지가 작아지고 소스·Maven이 안 들어감)
 #   키는 이미지에 넣지 않아요. docker-compose.yml이 .env 값을 환경변수로 넘겨요 (.dockerignore에서 application-local.properties 뺌)
 FROM maven:3.9-eclipse-temurin-17 AS build
