@@ -1,5 +1,5 @@
 """
-리뷰 RAG 평가 2단계: 정답 표시(labels.csv)로 A(글자)·B(벡터)·C(RAG) 점수를 계산해요. (④ 신예지, 11/16)
+리뷰 RAG 평가 2단계: 정답 표시(labels.csv)로 A(글자)·B(벡터)·C(RAG) 점수를 계산
 
 순서: run_eval.py 실행 → labels.csv의 label 칸에 1(맞음)/0(아님) 채우기 → 이 파일 실행
 실행 (프로젝트 폴더에서):  python docs/rag-eval/score_eval.py

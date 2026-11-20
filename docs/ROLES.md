@@ -100,7 +100,7 @@ Controller와 Service 인터페이스는 뼈대에 있으니 손대지 않아요
 ## ④ 여행 중 판별 (live)
 
 - **담당**: 신예지
-- **화면** `views/live`: 여행 중(+지연 배너), 핀 눌러 미리 바꾸기, GPS 끊김, 지연 감지, 대안(시간 줄이기·한 곳 빼기·장소 바꾸기), 바뀐 일정, 예약에 늦어요
+- **화면** `views/live`: 여행 중(+지연 배너), 핀 눌러 미리 바꾸기, 지연 감지, 대안(시간 줄이기·한 곳 빼기·장소 바꾸기), 바뀐 일정, 예약에 늦어요
 - **내 테이블**: `trip_track`(GPS, 이미 있음)
 - **기다리는 것**: ②의 `TripService`(getTrip, createStop, updateStop, skipStops), `PlaceService`, ①의 `NotificationService.send`
 - **다른 번호가 기다리는 것**: `TrackService.getTrackList·deleteTrackList` (⑤①)

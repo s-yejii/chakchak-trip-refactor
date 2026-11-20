@@ -8,10 +8,10 @@ import { toDuration } from '@/utils/time'
 // 11/13: 한 여행에서 주고받은 말은 계속 쌓여요 (utils/askChat.js, 패널을 닫거나 새로고침해도 그대로)
 //   찾은 곳은 그 답 말풍선 아래 가로 카드 줄 (네이버·카카오 지도처럼). 지도 핀은 "지금 보고 있는 답"의 결과만:
 //   새 답이 오면 그 답, 예전 답의 카드를 누르면 그 답으로 바뀜. "이 중에 …"도 지금 보고 있는 답을 가리켜요
-// tripId·position을 받으면 서버(POST /live/assist·recommend)를 부르고, 없으면 data/ask.js의 시연용 가짜 응답
+// tripId·position으로 서버(POST /live/assist·recommend)를 불러요. 위치를 아직 못 받았으면 "내 위치를 먼저 찾아 주세요."
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { examples, radiusOptions, askAssist, askRecommend } from '@/data/ask'
+import { examples, radiusOptions } from '@/utils/askOptions'
 import { scrollSideways, startChipDrag, isJustDragged } from '@/utils/chipScroll'
 import * as api from '@/api/trips'
 import { distanceMeters } from '@/utils/geo'
@@ -20,19 +20,17 @@ import { loadChat, saveChat } from '@/utils/askChat'
 import '@/assets/css/live-panel.css' // 지도 위 패널 생김새 (근처 찾기·비슷한 가게와 같이)
 
 const props = defineProps({
-  me: { type: Object, required: true }, // 지금 위치 (지도 그림 위 { x, y }, 가짜 모드)
-  late: { type: Boolean, default: false }, // 늦은 상황인지
-  tripId: { type: [Number, String], default: null }, // 있으면 서버 모드
-  position: { type: Object, default: null }, // 지금 GPS { lat, lng } (서버 모드)
+  tripId: { type: [Number, String], default: null }, // 진행 중인 여행 id
+  position: { type: Object, default: null }, // 지금 GPS { lat, lng }. 아직 못 받았으면 null
   selected: { type: String, default: null }, // 진짜 지도에서 누른 결과 핀 id (LiveView가 알려 줌)
   chatKey: { type: String, default: 'demo' }, // 대화를 남길 이름 (utils/askChat.js chatKey: 여행 id + 시작 날짜)
   initialDraft: { type: String, default: '' }, // 11/17: 열 때 입력칸에 미리 넣을 질문 (시연 "고기집 가는 길에 카페")
   planned: { type: Array, default: () => [] }, // 지금 있는 곳·남은 일정의 장소 id (이미 일정에 있으면 [일정에 넣기] 대신 '일정에 있어요')
 })
 const SCROLL_END_MS = 120 // 카드 줄을 넘기고 이만큼 멈추면 왼쪽 카드를 고름
-const THINK_MS = 500 // AI가 생각하는 것처럼 잠깐 기다림 (가짜)
+const NO_POSITION_TEXT = '내 위치를 먼저 찾아 주세요.' // 위치를 아직 못 받았을 때 (서버 /live/status 400 문구와 같음)
 // found: 지금 보고 있는 답의 결과(없으면 null) → LiveView가 지도에 핀, pick: 카드를 고름 → 지도 핀도 같이, choose: 일정에 넣기 → 순서 정하기
-const emit = defineEmits(['close', 'add', 'found', 'pick', 'choose'])
+const emit = defineEmits(['close', 'found', 'pick', 'choose'])
 
 const router = useRouter()
 // 말풍선 목록: { id, role: 'me' | 'ai', text, places?, band?, area?(다른 곳 기준이면 {name, lat, lng}), question?(이 결과를 찾은 질문), radiusFor?({ category, tags, question }), radiusPicked?, isTyping? }
@@ -45,7 +43,7 @@ const threadBox = ref(null)
 const cardBoxes = {} // 답마다 카드 줄 요소 { 말풍선 id: 요소 }
 let nextId = Date.now()
 
-const isServer = computed(() => props.tripId != null && props.position != null)
+const isReady = computed(() => props.tripId != null && props.position != null) // 서버에 물어볼 수 있나 (여행 id + 지금 위치)
 const activeMessage = computed(() => messages.value.find((message) => message.id === activeId.value) || null)
 const placeholder = computed(() => (activeMessage.value ? '이 중에 더 조용한 곳은?' : '가는 길에 들를 조용한 카페'))
 
@@ -89,12 +87,9 @@ function send(text) {
   draft.value = ''
   addMessage({ role: 'me', text: message })
   const reply = addMessage({ role: 'ai', text: '', isTyping: true })
+  if (!isReady.value) return finishReply(reply, NO_POSITION_TEXT)
   isBusy.value = true
-  if (isServer.value) return sendToServer(message, reply)
-  setTimeout(() => {
-    isBusy.value = false
-    handleAssist(askAssist(message, props.late), reply, message)
-  }, THINK_MS)
+  sendToServer(message, reply)
 }
 
 async function sendToServer(message, reply) {
@@ -145,12 +140,11 @@ async function pickRadius(ask, meters) {
   ask.radiusPicked = meters
   addMessage({ role: 'me', text: distText(meters) + ' 안에서' })
   const reply = addMessage({ role: 'ai', text: '', isTyping: true })
+  if (!isReady.value) return finishReply(reply, NO_POSITION_TEXT)
   isBusy.value = true
   const { category, tags, question } = ask.radiusFor
   try {
-    const res = isServer.value
-      ? await api.askRecommend(props.tripId, props.position.lat, props.position.lng, meters, category, tags)
-      : askRecommend(category, meters, props.me)
+    const res = await api.askRecommend(props.tripId, props.position.lat, props.position.lng, meters, category, tags)
     const text = res.places.length
       ? `${distText(meters)} 안 ${category} ${res.places.length}곳이에요`
       : `${distText(meters)} 안에서는 지금 열려 있는 곳을 찾지 못했어요. 더 넓게 찾아 볼까요?`
@@ -173,7 +167,7 @@ function lastAsk() {
 function activate(message, cardId = null) {
   activeId.value = message.id
   loadPhotos(message.places.map((place) => place.id))
-  if (isServer.value) emit('found', { places: message.places, band: message.band })
+  emit('found', { places: message.places, band: message.band })
   select(message, cardId || message.places[0].id, cardId != null)
 }
 
@@ -259,11 +253,10 @@ function openDetail(place) {
   if (isJustDragged()) return
   router.push('/place?id=' + encodeURIComponent(place.id))
 }
-// 일정에 넣기: 서버 모드면 넣을 순서 정하기로 (LiveView의 InsertSlotSheet, 11/13). 가짜 모드는 바로 알림
+// 일정에 넣기: 넣을 순서 정하기로 (LiveView의 InsertSlotSheet, 11/13)
 function addPlace(message, place) {
   if (isJustDragged()) return
   select(message, place.id, false)
-  if (!isServer.value) return emit('add', place)
   emit('choose', { ...place, distance: distanceOf(place) })
 }
 
