@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { askRecommend, insertPlace } from '@/api/trips'
-import { radiusOptions } from '@/data/ask'
+import { radiusOptions } from '@/utils/askOptions'
 import { showToast } from '@/utils/toast'
 import { devMode } from '@/utils/devMode'
 import { photoFor } from '@/utils/placePhoto'

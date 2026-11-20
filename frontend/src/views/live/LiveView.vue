@@ -88,7 +88,6 @@ const askPickedId = ref(null) // 지도에서 누른 AI 결과 장소 id
 const nearRadius = ref(null)
 const nearCenter = ref(null) // 원 중심 (없으면 지금 위치)
 const nearPickedId = ref(null)
-const mePoint = ref(null) // 지도 위 내 위치 px (AI 패널 위치에 씀)
 const isMapFailed = ref(false)
 const isFinishing = ref(false)
 const fabOpen = ref(false) // + 버튼 메뉴
@@ -855,10 +854,6 @@ async function onSlotAdded(message) {
   await onAdded(message)
 }
 
-async function onAskAdd(place) {
-  await onAdded(place.message || place.name + '을(를) 다음 일정으로 넣었어요')
-}
-
 async function finish() {
   if (isFinishing.value) return
   isFinishing.value = true
@@ -1002,7 +997,6 @@ function finishTour() {
           :padding="mapPadding"
           @pick="onPickPin"
           @touch="onMapTouched"
-          @me-point="mePoint = $event"
           @fail="isMapFailed = true"
         />
         <p v-else class="t-cap" style="position: absolute; top: 200px; left: 24px; right: 80px; text-align: center">지도를 불러오지 못했어요</p>
@@ -1121,7 +1115,7 @@ function finishTour() {
           <!-- AI 채팅(④) -->
           <!-- 자리 고르기 중에는 숨기기만 (AskPanel은 뿌리 요소가 둘이라 v-show를 감싸는 div에) -->
           <div v-if="asking" v-show="!slotPlace">
-            <AskPanel :initial-draft="askDraft" :me="mePoint || { x: 195, y: 300 }" :late="isLate" :trip-id="live.tripId.value" :position="live.position.value" @close="asking = false" @add="onAskAdd" :selected="askPickedId" :chat-key="chatKey(live.trip.value)" :planned="plannedPlaceIds" @choose="openSlotSheet" @found="onAskFound" @pick="askPickedId = $event" />
+            <AskPanel :initial-draft="askDraft" :trip-id="live.tripId.value" :position="live.position.value" @close="asking = false" :selected="askPickedId" :chat-key="chatKey(live.trip.value)" :planned="plannedPlaceIds" @choose="openSlotSheet" @found="onAskFound" @pick="askPickedId = $event" />
           </div>
           <div v-else class="quick live-quick" data-sheet-follow role="group" aria-label="트리피에게 묻기와 근처 찾기">
             <button type="button" class="chip chip--sm chip--add live-chip" data-tour="ask" aria-label="어디 갈까? 트리피에게 갈 곳 물어보기" @click="openAsk"><span class="live-chip__ic live-chip__ic--ai" aria-hidden="true"><img src="/img/trippie-favicon.png" alt="" class="live-chip__img" draggable="false" /></span>어디 갈까?</button>
