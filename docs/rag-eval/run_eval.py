@@ -1,20 +1,18 @@
 """
-리뷰 RAG 평가 1단계: 질문 30개를 A(글자)·B(벡터)·C(RAG)로 돌리고, 정답 표시용 표를 만들어요. (④ 신예지, 11/15)
+리뷰 RAG 평가 1단계: 질문 30개를 A(글자)·B(벡터)·C(RAG)로 돌리고, 정답 표시용 표를 만듦
 
-준비: 도커 DB와 백엔드 서버(8080)가 켜져 있어야 해요. 시연 동선 리뷰 임베딩이 채워져 있어야 B·C가 제대로 나와요.
-      평가 API는 리뷰 RAG 관리 계정(ragadmin)만 부를 수 있어요. 비밀번호는 코드에 없고 환경변수로 넣어요 (팀 카톡).
+준비: ragadmin 계정 비밀번호를 EVAL_PASSWORD 환경변수에 넣고, 프로젝트 폴더에서 docs/rag-eval/run_eval.py를 실행하면 됨
 실행 (프로젝트 폴더에서, PowerShell):
   $env:EVAL_PASSWORD = "관리 계정 비밀번호"
   python docs/rag-eval/run_eval.py
 결과:
   docs/rag-eval/results.json  질문마다 A·B·C가 고른 상위 5와 걸린 시간 (점수 계산에 씀)
   docs/rag-eval/labels.csv    A·B·C 상위 5를 모은 가게(풀링)마다 리뷰 → label 칸에 1(맞음)/0(아님)을 사람이 채움
-                              어느 방식이 골랐는지는 일부러 안 보여 줘요 (채점이 한쪽으로 쏠리지 않게)
-  docs/rag-eval/evidence.csv  C가 보여 준 근거 문장마다 → ok 칸에 1(정말 그 분위기의 근거)/0(아님: 부정문·딴 얘기)
+                              채점 결과가 C로 쏠리지 않게 블라인드로 함
+  docs/rag-eval/evidence.csv  C가 보여 준 근거 문장마다 → ok 칸에 1(참)/0(거짓)
                               labels.csv를 다 채운 뒤에 해요 (근거 문장을 먼저 보면 C가 고른 가게를 알게 되니까)
-moodWord(A가 찾는 글자) 고르는 규칙: 사용자 말에서 핵심 낱말을 고르되, 다른 말의 일부로 흔히 잡히는 글자는 피함
+moodWord(A가 찾는 글자) 고르는 규칙: 사용자 말에서 핵심 낱말을 고르되, 다른 말의 일부로 흔히 잡히는 글자는 피함(아래 직접 찾아낸 예시)
   (예: "뷰"는 "리뷰"에 3,345개, "아이"는 "아이스"에 1,827개가 걸려서 "창밖", "아이랑"으로 바꿈, 11/16)
-파이썬 기본 도구만 써요 (따로 설치할 것 없음).
 """
 import csv
 import http.cookiejar
@@ -32,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REVIEWS_PER_PLACE = 6       # 정답 표시할 때 보여 줄 리뷰 수
 REVIEW_MAX_CHARS = 90
 
-# 시연 장소 좌표 (plan/service/DemoScenario.java, 임베딩 범위 SQL과 같은 곳)
+# 시연 장소 좌표
 PLACES = {
     "종로3가/익선": (37.5732, 126.9898),
     "명동 숙소": (37.5616, 126.9827),
@@ -44,13 +42,11 @@ PLACES = {
     "동서울터미널": (37.5344, 127.0941),
 }
 
-
 def make_opener():
-    """로그인해서 세션 쿠키를 가진 요청 도구를 만듦"""
+    """세션 쿠키를 쓰는 opener를 만들어 로그인까지 함 이후 /api/live/rag/compare 요청에 opener.open(request)로 세션 쿠키를 보내면 됨"""
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     post_json(opener, "/api/auth/login", {"username": USERNAME, "password": PASSWORD})
     return opener
-
 
 def post_json(opener, path, body):
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -59,11 +55,9 @@ def post_json(opener, path, body):
     with opener.open(request, timeout=120) as response:
         return json.loads(response.read().decode("utf-8"))
 
-
 def read_questions():
     with open(os.path.join(HERE, "questions.csv"), encoding="utf-8-sig") as file:
         return list(csv.DictReader(file))
-
 
 def run_questions(opener, questions):
     """질문마다 compare API를 불러 결과를 모음"""
@@ -79,9 +73,8 @@ def run_questions(opener, questions):
               f' · C {len(answer["rag"])}')
     return results
 
-
 def pool_places(answer):
-    """A·B·C 상위 5를 한 바구니에 (겹치면 한 번만, 나온 순서대로)"""
+    """A·B·C 상위 5를 한 바구니에 모음. 중복 제거함"""
     pooled = []
     seen = set()
     for method in ("keyword", "vector", "rag"):
@@ -91,9 +84,8 @@ def pool_places(answer):
                 pooled.append(place)
     return pooled
 
-
 def read_reviews(place_ids):
-    """정답 표시용 리뷰를 DB에서 (가게마다 긴 순 몇 개). 도커 DB 컨테이너에 psql로 물어봄"""
+    """도커 DB 컨테이너에 psql로 꺼냄 내가 정답 표시할 때 볼라고"""
     if not place_ids:
         return {}
     id_list = ",".join("'" + place_id.replace("'", "''") + "'" for place_id in place_ids)
@@ -110,7 +102,6 @@ def read_reviews(place_ids):
             reviews[place_id] = text
     return reviews
 
-
 def write_evidence(results):
     """C(RAG)가 보여 준 근거 문장 채점표: 근거가 정말 그 분위기를 말하는지 (부정문 '조용한 편은 아니에요' 같은 것 거르기)"""
     path = os.path.join(HERE, "evidence.csv")
@@ -125,7 +116,6 @@ def write_evidence(results):
                                      place["name"], place["quote"], ""])
                     count += 1
     print(f"근거 문장 {count}줄 → {path}")
-
 
 def write_labels(results):
     """정답 표시용 표. 어느 방식이 골랐는지는 안 적음 (블라인드)"""
@@ -145,7 +135,6 @@ def write_labels(results):
                              reviews.get(place["id"], ""), ""])
     print(f"정답 표시할 가게 {len(rows)}줄 → {path}")
 
-
 def main():
     if not PASSWORD:
         sys.exit("EVAL_PASSWORD 환경변수에 관리 계정(ragadmin) 비밀번호를 넣어 주세요.")
@@ -155,7 +144,6 @@ def main():
         json.dump(results, file, ensure_ascii=False, indent=1)
     write_labels(results)
     write_evidence(results)
-
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # 윈도우 콘솔에서 한글 출력
