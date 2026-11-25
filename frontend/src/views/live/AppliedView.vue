@@ -10,9 +10,7 @@ import { useReplanStore } from '@/stores/replan'
 import { imageFor } from '@/utils/mapView'
 import { toDuration } from '@/utils/time'
 import { showToast } from '@/utils/toast'
-import KakaoShareDemo from '@/components/live/KakaoShareDemo.vue'
 import { shareToKakao } from '@/utils/kakaoShare'
-import { devMode } from '@/utils/devMode'
 
 const UNDO_CHECK_MS = 15000 // 되돌리기 버튼을 숨길지 다시 보는 간격
 
@@ -95,10 +93,8 @@ const banner = computed(() => {
   }
 })
 
-// 팀원 공유 (11/08 DEMO.md 8번 → 주형: 카카오톡 공유): 바뀐 일정을 카카오톡 피드 메시지로
-//   시연 계정은 발표장에서 카카오 로그인이 뜨거나 진짜 사람에게 가지 않게 앱 안의 공유 화면(KakaoShareDemo)으로
+// 팀원 공유 (11/08 주형: 카카오톡 공유): 바뀐 일정을 카카오톡 피드 메시지로
 const isShared = ref(false)
-const isDemoShareOpen = ref(false)
 const shareMessage = computed(() => {
   const fixed = after.value && after.value.fixed
   const method = (replan.plan && replan.plan.title) || '' // 고른 대안 이름 (예: 지하철로 바로 가기)
@@ -112,10 +108,6 @@ const shareMessage = computed(() => {
   }
 })
 async function share() {
-  if (devMode.isOn) {
-    isDemoShareOpen.value = true
-    return
-  }
   try {
     const result = await shareToKakao(shareMessage.value)
     if (result === 'copied') showToast('카카오톡을 쓸 수 없어서 링크를 복사했어요')
@@ -217,7 +209,6 @@ async function undo() {
         <RouterLink to="/live" class="btn btn--primary btn--lg" style="flex: 1"><i class="ic i-trip" aria-hidden="true"></i>지도로 돌아가기</RouterLink>
       </div>
       </template>
-      <KakaoShareDemo v-if="isDemoShareOpen" :message="shareMessage" @close="isDemoShareOpen = false; isShared = true" />
     </div>
   </div>
 </template>

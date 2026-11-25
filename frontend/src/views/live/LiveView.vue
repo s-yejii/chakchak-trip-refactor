@@ -1,6 +1,6 @@
 <script setup>
 // S13-a 여행 중 (④) — 프로토타입 S13-a·S13-a2를 진짜 데이터로
-//   진행 중(ongoing)인 여행 + 지금 GPS(또는 개발자 모드의 가짜 GPS)로 POST /live/track·/live/status를 불러 그려요.
+//   진행 중(ongoing)인 여행 + 지금 GPS로 POST /live/track·/live/status를 불러 그려요.
 //   지도: 카카오 지도에 다녀온 곳(체크)·지금 있는 곳·남은 곳·고정 일정(자물쇠) 핀, 근처 찾기 결과 핀
 //   시트: 지금 있는 곳을 떠날 시각(도착 기록 + 머무는 시간) 또는 다음 장소까지 남은 시간, 고정 일정 여유
 //   늦으면: 위 알림(접으면 +N분 알약) → 지연 화면, 아래 버튼 "대안 보기"
@@ -28,15 +28,11 @@ import PageMessage from '@/components/common/PageMessage.vue'
 import NotiBell from '@/components/member/NotiBell.vue'
 import KakaoMap from '@/components/common/KakaoMap.vue'
 import LiveCards from '@/components/live/LiveCards.vue'
-import DevDot from '@/components/live/DevDot.vue'
-import DemoDrive from '@/components/live/DemoDrive.vue'
 import TripEndSheet from '@/components/live/TripEndSheet.vue'
 import LostFixedCard from '@/components/live/LostFixedCard.vue'
 import HangangBusOption from '@/components/plan/HangangBusOption.vue' // ③ 11/17: 출발 전 한강버스 제안
 import { closeLiveNotice, liveBanner, removeLiveNotices, showLiveNotice } from '@/utils/liveBanner'
 import { daysBetween, todayText } from '@/utils/dates'
-import { devMode, isFakeGps, setFakeGps } from '@/utils/devMode'
-import { isBoardingPlace, missTrainTitle } from '@/utils/departure'
 import SegSheet from '@/components/live/SegSheet.vue'
 import AskPanel from '@/components/live/AskPanel.vue'
 import InsertSlotSheet from '@/components/live/InsertSlotSheet.vue'
@@ -46,7 +42,6 @@ import LiveTour from '@/components/live/LiveTour.vue'
 import { isTourDone, markTourDone } from '@/utils/liveTour'
 import LinkAddSheet from '@/components/live/LinkAddSheet.vue'
 import { useReplanStore } from '@/stores/replan'
-import { demoRide, demoRoute, restAsk } from '@/utils/demoRoute'
 
 const MUTE_AGAIN_MIN = 10 // "그냥 갈게요" 뒤 이만큼 더 늦어지면 다시 알림
 const LEG_MODE = { walk: 'walk', transit: 'subway', car: 'taxi' } // 서버 이동 수단 → 카드 칩 아이콘
@@ -55,12 +50,7 @@ const MODE_LABEL = { walk: '도보', transit: '대중교통', car: '택시' }
 const router = useRouter()
 const replan = useReplanStore()
 const live = useLiveTrip()
-const isDemo = ref(isFakeGps() && !devMode.isFlow) // 11/08: 시연 계정은 DemoDrive가 위치를 옮기니 예전 가짜 GPS 걷기는 안 씀 · 가짜 GPS: 개발자 모드(시연 계정)에서만 켤 수 있음 (11/06: 주소의 ?demo=1은 없앰)
-
-// 시연 계정 "일정대로 흐르기"(DemoDrive가 위치를 옮김)면 진짜 GPS를 켜지 않아요
-//   (11/09: 이 PC의 진짜 위치 = 학원(라크라센터)이 먼저 잡혀서, 대안 적용 뒤 돌아오면 점이 학원으로 갔다가 순간이동하던 문제)
-const isNoRealGps = () => isFakeGps() && devMode.isFlow
-onMounted(() => live.start(isDemo.value, isNoRealGps()))
+onMounted(() => live.start())
 onUnmounted(() => live.stop())
 
 const mapRef = ref(null)
@@ -139,29 +129,6 @@ const plannedPlaceIds = computed(() => {
   return ids
 })
 
-// 이동 중(장소를 떠나 다음 장소로 가는 길): 지도가 내 위치를 크게 확대해 따라가고, 내 위치 점에 진행 방향 화살표 (11/09 시연 피드백)
-// 시연 가짜 GPS가 움직이는 중(demoRoute)이면 서버가 '떠났다'고 답하기 전이라도 바로 따라가요 (출발 직후 시점이 안 따라가던 문제)
-const isMoving = computed(() => !!live.position.value && (!!demoRoute.value || (!currentStop.value && !!nextStop.value)) && !adding.value && !asking.value)
-// 지도 시점: 내 위치가 있으면 머무는 중에도 늘 내 위치를 가운데에 고정 (11/09 상재). 근처 찾기·AI 묻기 중에만 풀어요
-// 시연 계정(개발자 모드)에서만 (11/09 상재: 중간발표 시연용). 일반 계정은 원래 지도 동작 그대로
-const isFollowPaused = ref(false) // 11/17 주형: 지도를 손으로 끌면 따라가기를 멈춤 → [내 위치]를 누르면 다시 따라감
-const isFollowing = computed(() => devMode.isOn && !isFollowPaused.value && !!live.position.value && !adding.value && !asking.value)
-const heading = ref(null) // 진행 방향(도, 북=0)
-const HEADING_MIN_MOVE = 0.00004 // 이만큼(약 4m)보다 적게 움직이면 방향을 안 바꿔요 (GPS 떨림에 화살표가 흔들리지 않게)
-let lastPoint = null
-watch(() => live.position.value, (point) => {
-  if (!point) return
-  if (lastPoint && Math.abs(point.lat - lastPoint.lat) + Math.abs(point.lng - lastPoint.lng) < HEADING_MIN_MOVE) return
-  if (lastPoint) heading.value = toBearing(lastPoint, point)
-  lastPoint = { lat: point.lat, lng: point.lng }
-})
-// 두 점 사이 방향(도). 북쪽이 0, 동쪽이 90
-function toBearing(from, to) {
-  const rad = Math.PI / 180
-  const y = Math.sin((to.lng - from.lng) * rad) * Math.cos(to.lat * rad)
-  const x = Math.cos(from.lat * rad) * Math.sin(to.lat * rad) - Math.sin(from.lat * rad) * Math.cos(to.lat * rad) * Math.cos((to.lng - from.lng) * rad)
-  return (Math.atan2(y, x) / rad + 360) % 360
-}
 const doneCount = computed(() => stops.value.filter((stop) => stop.reach === 'done').length)
 const isAllDone = computed(() => isReady.value && !currentStop.value && remainingStops.value.length === 0)
 // 여러 날 여행에서 오늘이 마지막 날이 아니면, 그날 마지막 장소(숙소)에 오면 "여행 마치기" 대신 다음 날 일정 보기 (11/08 주형: 1일차 숙소에서 여행이 끝나 버리던 문제)
@@ -195,10 +162,8 @@ const SNOOZE_MS = 10 * 60 * 1000 // [10분 뒤 다시]
 let snoozeTimer = null
 const similarStop = ref(null) // 비슷한 근처 가게를 찾는 중인 놓친 칸 (지도에 핀으로)
 const similarNext = ref(null) // 그 칸 다음 고정 일정 { name, lat, lng } ("가는 길" 기준)
-// 시연 계정(11/09 주형): KTX는 "몇 분 늦어요" 대신 놓치는지로 말함. 다른 계정은 서버 문구 그대로
+// 늦음 배너 제목: 서버 문구 그대로
 function lateTitle(alert) {
-  const fixedStatus = status.value && status.value.fixed
-  if (devMode.isOn && fixedStatus && fixedStatus.slackMin < 0 && isBoardingPlace(fixedStatus.name)) return missTrainTitle(fixedStatus.name, fixedStatus.eta, fixedStatus.time)
   return alert.title
 }
 // 놓침 카드 (④ 11/12): 서버 lost- 알림(식당·카페 예약에 가장 빠른 방법으로도 못 닿음), 또는 고른 예약 카드의 "못 가게 됐어요"
@@ -223,13 +188,7 @@ const lostArriveText = computed(() => {
 })
 const isCardOpen = isLostOpen // 가운데 카드는 놓침 카드 하나뿐 (11/12)
 // 고른 카드가 아직 안 간 식당·카페 예약이면 "못 가게 됐어요" 버튼
-const LOST_BUTTON_SLACK_MIN = -1 // 시연 계정: 예약에 늦을 때(여유 -1분 이하)만 [못 가게 됐어요] (11/17 주형: 여유 41분인데 버튼이 보여 대본 밖으로 감. 예약 앞 카페(여유 5분)에서도 안 보이게)
-const selectedMealFixed = computed(() => {
-  const stop = stops.value.find((item) => item.id === selected.value && item.fixed && item.meal && item.reach !== 'done' && item.reach !== 'here') || null
-  if (!stop || !devMode.isOn) return stop // 일반 계정은 그대로
-  const isTight = fixed.value && fixed.value.id === stop.id && fixed.value.slackMin <= LOST_BUTTON_SLACK_MIN
-  return isTight ? stop : null
-})
+const selectedMealFixed = computed(() => stops.value.find((item) => item.id === selected.value && item.fixed && item.meal && item.reach !== 'done' && item.reach !== 'here') || null)
 
 // 비슷한 근처 가게: 지도 위에 핀으로 (근처 찾기와 같은 자리, 지금 위치 기준)
 function openSimilar() {
@@ -282,11 +241,7 @@ function closeLost() {
   manualLostId.value = null
 }
 
-watch(isCardOpen, (isOpen) => (liveBanner.isCardOpen = isOpen), { immediate: true }) // 카드가 떠 있는 동안 시연 [+분] 버튼을 막음
-onUnmounted(() => {
-  liveBanner.isCardOpen = false
-  clearTimeout(snoozeTimer)
-})
+onUnmounted(() => clearTimeout(snoozeTimer))
 
 // 새 알림이 오면(또는 화면에 들어오면) 펼칠지 정함: 같은 종류는 10분에 한 번만 펼치고 나머지는 알약으로 접어 둠
 watch(() => (currentAlert.value ? currentAlert.value.key || currentAlert.value.title : null), () => {
@@ -467,9 +422,9 @@ const nextPath = computed(() => {
   if (!next || !statusFrom.value || !next.coords || next.coords.length < 2) return []
   const stop = stops.value.find((item) => item.id === next.id)
   if (!stop) return []
-  if (next.source === 'estimate' && !demoRoute.value) return [] // 11/18: 길찾기 실패면 직선을 그리지 않음 (진짜 길처럼 오해하지 않게)
+  if (next.source === 'estimate') return [] // 11/18: 길찾기 실패면 직선을 그리지 않음 (진짜 길처럼 오해하지 않게)
   return [{
-    coords: demoRoute.value || next.coords, // 시연 가짜 GPS가 움직이는 중이면 그 길 그대로 (점과 선이 같은 길, 11/09 ①)
+    coords: next.coords,
     mode: stop.moveMode || 'walk',
     isGuess: next.source === 'estimate',
     from: statusFrom.value,
@@ -517,16 +472,13 @@ function onPickPin(pin) {
 // ------------------------------------------------------------ 시트 위 큰 글자
 const head = computed(() => {
   if (!isReady.value) return null
-  if (demoRide.value) return { ...demoRide.value, cls: '' } // ③ 시연 한강버스 타는 중: 숙소 칸이 아직 "지금 칸"이어도 이 줄 먼저 (11/17 예지 OK, 일반 계정은 늘 null)
   const now = toMinutes(status.value.now)
   const current = currentStop.value
   if (current) {
     const arrived = current.arrivedAt ? toMinutes(toClock(current.arrivedAt)) : toMinutes(current.time)
     const isFromPlan = current.fixed || /숙소|호텔|숙박|모텔|게스트하우스/.test(current.category || '') // 예약·숙소는 일찍 와도 계획 시각부터 (서버 LiveStopFinder와 같음)
     const start = isFromPlan ? Math.max(arrived, toMinutes(current.time)) : arrived
-    // 시연 계정 서울역(KTX) 칸은 열차 출발 시각을 출발로 보여 줌 (11/09 상재: 19:30 → 19:00)
-    const isTrain = devMode.isOn && current.fixed && isBoardingPlace(current.name)
-    const leaveAt = isTrain ? toMinutes(current.time) : start + (current.stay || 0)
+    const leaveAt = start + (current.stay || 0)
     const left = leaveAt - now
     if (left >= 0) {
       return { cap: current.name + ' 출발', big: toTime(leaveAt), strong: toDuration(left) + ' 남음', cls: '' }
@@ -566,9 +518,7 @@ watch(() => live.trip.value, async (trip) => {
   photos.value = await getTripPhotos(trip.stops).catch(() => ({}))
 }, { immediate: true })
 // 그 장소 사진, 없으면 분류 기본 그림
-const DEMO_STATION_PHOTO = '/img/demo/seoul-station.webp' // 시연 계정 서울역 카드 사진 (11/09 상재: 국밥 기본 그림 대신)
 function photoOf(stop) {
-  if (devMode.isOn && stop.name === '서울역' && !photos.value[stop.name]) return DEMO_STATION_PHOTO
   return photos.value[stop.name] || imageFor(stop.category)
 }
 
@@ -659,7 +609,6 @@ function previewStop(stop) {
 // 지도를 만지면 이름표를 지움
 function onMapTouched() {
   previewId.value = null
-  if (devMode.isOn) isFollowPaused.value = true // 시연 계정: 손으로 지도를 옮기면 따라가기 멈춤
 }
 onUnmounted(() => {
   clearTimeout(scrollTimer)
@@ -725,7 +674,6 @@ const segTo = computed(() => {
 
 // ------------------------------------------------------------ 오른쪽 버튼·칩
 function locate() {
-  isFollowPaused.value = false // 다시 내 위치 따라가기
   if (mapRef.value && mapRef.value.focusMe()) return
   showToast('아직 지금 위치를 받지 못했어요')
 }
@@ -766,17 +714,6 @@ async function onLinkAdded(message) {
   await live.refresh()
 }
 
-// 장면 2 카드 (11/17 주형, 시연 계정만): 버스에서 내린 뒤 예약까지 시간이 남으면 "이대로 갈까요?" → [가는 길 카페 찾기]는 AI에게 묻기를 질문 채워서 열어요
-const REST_QUESTION = '고기집 가는 길에 카페'
-const askDraft = ref('')
-function findRestCafe() {
-  restAsk.value = null
-  askDraft.value = REST_QUESTION
-  openAsk()
-}
-function keepGoing() {
-  restAsk.value = null
-}
 function openAsk() {
   asking.value = true
   adding.value = false
@@ -898,20 +835,8 @@ function isLastDayStop(stopId) {
   return !!stop && stop.day === lastDay
 }
 
-function showDemo() {
-  setFakeGps(true)
-  restartMoving()
-}
-
-// 개발자 모드에서 가짜 GPS를 켜고 끄면 처음부터 다시 받아요
-function restartMoving() {
-  live.stop()
-  isDemo.value = isFakeGps() && !devMode.isFlow
-  live.start(isDemo.value, isNoRealGps())
-}
-
 // ------------------------------------------------------------ 처음 여행 안내 (11/16)
-// 이 브라우저에서 처음 여행 중 화면에 들어오면 한 번만. 지도·카드가 다 그려지게 잠깐 뒤에. 주소에 ?tour=1이면 다시 (시연·촬영용)
+// 이 브라우저에서 처음 여행 중 화면에 들어오면 한 번만. 지도·카드가 다 그려지게 잠깐 뒤에. 주소에 ?tour=1이면 다시
 const TOUR_DELAY_MS = 800
 const isTourOn = ref(false)
 
@@ -933,8 +858,6 @@ function finishTour() {
 <template>
   <div class="scr scr-Live">
     <div class="app">
-      <DevDot @clock="live.refresh()" @gps="restartMoving" />
-      <DemoDrive :live="live" /><!-- 시연 계정만: 작은 "다음 장소로" 버튼 (GPS 이동 + 시계 배속만 자동, 11/08) -->
       <!-- 처음 여행을 시작했을 때 한 번만: 트리피가 버튼을 하나씩 짚어 주는 안내 (11/16). 패널·알림 카드가 떠 있으면 미룸 -->
       <LiveTour v-if="isTourOn && isReady && !adding && !asking && !isLostOpen && !isAskingEnd && !endStop" @finish="finishTour" />
       <TripEndSheet v-if="endStop && live.trip.value" :trip="live.trip.value" :place-name="endStop.name" :arrived-at="endStop.eta" :planned-at="endStop.time" :is-busy="isFinishing" @finish="finish" @close="endStop = null" />
@@ -972,7 +895,6 @@ function finishTour() {
           <h2 class="h-title">지금 위치를 받을 수 없어요</h2>
           <p class="t-cap">{{ live.gpsError.value }}</p>
           <button type="button" class="btn btn--primary btn--lg" @click="live.retryGps()">다시 시도</button>
-          <button v-if="devMode.isOn" type="button" class="btn btn--secondary btn--lg" @click="showDemo">시연용 이동으로 보기</button>
         </section>
         <PageMessage v-else is-loading title="지금 위치를 찾는 중이에요" text="위치를 받으면 남은 일정과 도착 예상 시간을 계산해요" />
         </div>
@@ -984,9 +906,6 @@ function finishTour() {
           ref="mapRef"
           :pins="mapPins"
           :me="live.position.value"
-          :follow="isFollowing"
-          :smooth="devMode.isOn"
-          :heading="devMode.isOn && isMoving ? heading : null"
           :paths="slotPlace ? [] : nextPath"
           :show-route="false"
           :ring="nearRing"
@@ -1016,15 +935,6 @@ function finishTour() {
         <!-- 중요한 알림: 가운데 카드 (이게 떠 있으면 위쪽 배너는 안 띄움) -->
         <!-- 예약 놓침: 가운데 카드 (11/12) -->
         <LostFixedCard v-if="isLostOpen" :name="lostStop.name" :text="lostText" :arrive-text="lostArriveText" :place-id="lostStop.placeId" :can-find-similar="!!lostStop.placeId && !!lostStop.meal" :is-skipping="isSkipping" @similar="openSimilar" @skip="skipLost" @keep="keepLost" />
-        <!-- 장면 2: 버스에서 내린 뒤 시간이 남으면 가운데 카드 (시연 계정만, 고르기 전엔 시계·[다음 장소로] 멈춤) -->
-        <div v-if="restAsk && !isLostOpen" class="rest-pop" role="alertdialog" aria-modal="true" aria-label="시간이 남아요">
-          <section class="rest-pop__card">
-            <b class="rest-pop__title">시간이 {{ toDuration(restAsk.slackMin) }} 남아요</b>
-            <span class="rest-pop__text">{{ restAsk.name }} 예약까지 여유가 있어요. 이대로 갈까요?</span>
-            <button type="button" class="btn btn--primary btn--lg btn--block" @click="findRestCafe">☕ 가는 길 카페 찾기</button>
-            <button type="button" class="btn btn--secondary btn--lg btn--block" @click="keepGoing">이대로 갈게요</button>
-          </section>
-        </div>
         <!-- 출발 전 한강버스: 가운데 팝업 (11/17 주형: 시트 안 카드는 버튼에 가려 안 보였음). 권할 배가 없으면(서버 204) 아무것도 안 뜸 -->
         <HangangBusOption v-if="boatFor && !isLostOpen" :key="boatFor.id" before-leave popup :from-lat="boatFrom.lat" :from-lng="boatFrom.lng" :to-lat="boatFor.lat" :to-lng="boatFor.lng" :arrive-by="boatFor.time" @skip="skippedBoatIds.push(boatFor.id)" />
         <!-- 위쪽 알림 줄: 한 장씩, 닫아야(위로 밀기) 다음 알림 · 저절로 안 사라짐 (11/08 주형) -->
@@ -1115,7 +1025,7 @@ function finishTour() {
           <!-- AI 채팅(④) -->
           <!-- 자리 고르기 중에는 숨기기만 (AskPanel은 뿌리 요소가 둘이라 v-show를 감싸는 div에) -->
           <div v-if="asking" v-show="!slotPlace">
-            <AskPanel :initial-draft="askDraft" :trip-id="live.tripId.value" :position="live.position.value" @close="asking = false" :selected="askPickedId" :chat-key="chatKey(live.trip.value)" :planned="plannedPlaceIds" @choose="openSlotSheet" @found="onAskFound" @pick="askPickedId = $event" />
+            <AskPanel :trip-id="live.tripId.value" :position="live.position.value" @close="asking = false" :selected="askPickedId" :chat-key="chatKey(live.trip.value)" :planned="plannedPlaceIds" @choose="openSlotSheet" @found="onAskFound" @pick="askPickedId = $event" />
           </div>
           <div v-else class="quick live-quick" data-sheet-follow role="group" aria-label="트리피에게 묻기와 근처 찾기">
             <button type="button" class="chip chip--sm chip--add live-chip" data-tour="ask" aria-label="어디 갈까? 트리피에게 갈 곳 물어보기" @click="openAsk"><span class="live-chip__ic live-chip__ic--ai" aria-hidden="true"><img src="/img/trippie-favicon.png" alt="" class="live-chip__img" draggable="false" /></span>어디 갈까?</button>
@@ -1139,7 +1049,7 @@ function finishTour() {
             </div>
 
             <button v-if="selectedMealFixed && !isLostOpen" type="button" class="btn btn--secondary btn--md" style="align-self: flex-start" @click="manualLostId = selectedMealFixed.id">못 가게 됐어요</button>
-            <LiveCards :cards="cards" :selected="selected" :auto-focus="devMode.isOn" :focus="cardFocus" @pick="pickCard" @seg="segCard = $event" @scrolled="onCardScrolled" show-end @end="isAskingEnd = true" />
+            <LiveCards :cards="cards" :selected="selected" :focus="cardFocus" @pick="pickCard" @seg="segCard = $event" @scrolled="onCardScrolled" show-end @end="isAskingEnd = true" />
 
             <p v-if="status.weather" class="t-cap live-event"><i class="ic ic--s i-info" aria-hidden="true"></i>{{ status.weather.time }}부터 비</p>
           </BottomSheet>
@@ -1156,9 +1066,7 @@ function finishTour() {
             <div v-else class="cta__row">
               <RouterLink v-if="isLate" to="/live/delay" class="btn btn--secondary btn--lg">대안 보기</RouterLink>
               <RouterLink v-else :to="'/plan/edit?id=' + live.tripId.value" class="btn btn--secondary btn--lg"><i class="ic i-edit" aria-hidden="true"></i>일정 변경</RouterLink>
-              <!-- 11/17 주형: 시연 한강버스 타는 중이면 길 안내(지하철 길로 점이 따로 움직임) 대신 지금 화면에서 배 길을 따라감 -->
-              <button v-if="demoRide" type="button" class="btn btn--primary btn--lg" @click="showToast('한강버스 길로 가는 중이에요 · 지도에서 따라가요')"><i class="ic i-route" aria-hidden="true"></i>길 안내</button>
-              <RouterLink v-else to="/live/route" class="btn btn--primary btn--lg"><i class="ic i-route" aria-hidden="true"></i>길 안내</RouterLink>
+              <RouterLink to="/live/route" class="btn btn--primary btn--lg"><i class="ic i-route" aria-hidden="true"></i>길 안내</RouterLink>
             </div>
           </div>
 
@@ -1220,10 +1128,6 @@ function finishTour() {
 .scr-Live .live-sheet { top: 440px; padding: 8px 0 0; gap: 12px; }
 .scr-Live .live-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 0 16px; } /* 11/17: 배지가 길면(스시이세이 롯데백화점…) 왼쪽 글자를 세로로 쌓지 않고 배지가 아래 줄로 */
 /* 11/16 시트 머리: 위 한 줄(어디까지) 회색 작게 → 도착 시각 크게 → '도착 예정'은 회색 보조 글씨 */
-.rest-pop { position: absolute; inset: 0; z-index: 58; display: grid; place-items: center; padding: 24px; background: rgba(15, 20, 35, 0.45); }
-.rest-pop__card { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 18px 18px; border-radius: 20px; background: var(--surface-raised); box-shadow: 0 16px 40px -8px rgba(24, 33, 58, 0.45); text-align: center; }
-.rest-pop__title { font-size: 18px; line-height: 26px; color: var(--ink); }
-.rest-pop__text { font-size: 14px; line-height: 20px; color: var(--ink-muted); margin-bottom: 6px; }
 .scr-Live .live-head .t-cap { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .scr-Live .live-head .t-big { font-size: 28px; line-height: 36px; letter-spacing: -.03em; }
 .scr-Live .live-head__strong { margin-left: 4px; font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--ink-muted); }

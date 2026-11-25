@@ -3,7 +3,6 @@
 //   카카오 지도에 경로선을 그리고, GPS가 바뀔 때마다 경로선 위 내 위치로 진행률·남은 시간·다음 안내를 바꿔요.
 //   - 경로에서 60m 넘게 두 번 연속 벗어나면 지금 위치에서 길을 다시 찾아요 (30초에 한 번까지)
 //   - 20초마다 위치를 저장(POST /live/track)하고, 도착 150m 안이면 도착을 기록한 뒤 여행 중 화면으로 돌아가요
-//   - 가짜 GPS(개발자 모드, 시연 계정만): 진짜 GPS 대신 받은 경로선을 따라 내 위치가 움직여요 (11/06: ?demo=1 없앰)
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BottomSheet from '@/components/common/BottomSheet.vue'
@@ -12,11 +11,10 @@ import KakaoMap from '@/components/common/KakaoMap.vue'
 import HangangBusOption from '@/components/plan/HangangBusOption.vue' // ③ 한강버스로도 가요 (11/16, 석진 OK)
 import { getTrip, getLiveStatus, getRouteGuide, getTripList, sendTrack } from '@/api/trips'
 import { useTripStore } from '@/stores/trip'
-import { distanceMeters, pathLength, pointAlongPath, snapToPath } from '@/utils/geo'
+import { distanceMeters, pathLength, snapToPath } from '@/utils/geo'
 import { toMinutes, toTime } from '@/utils/time'
 import { goBack } from '@/utils/back'
 import { showToast } from '@/utils/toast'
-import { devMode, isFakeGps, setFakeGps } from '@/utils/devMode'
 
 const MODES = [
   { key: 'walk', label: '도보', icon: 'i-walk' },
@@ -32,17 +30,12 @@ const ARRIVE_M = 150 // 서버 도착 판정 반경과 같게
 const TRACK_GAP_MS = 20000
 const PASSED_M = 15 // 안내 지점을 이만큼 지나면 다음 안내로
 const WALK_FIRST_MAX_MIN = 20 // 원하는 수단이 안 될 때 걸어서 이 안이면 도보를 먼저 보여 줌
-const DEMO_STEP_MS = 1500
-const DEMO_STEP_COUNT = 24 // 시연: 경로를 몇 걸음에 가는지
-const DEMO_START_OFFSET = 0.004 // 시연: 다녀온 곳이 없을 때 출발점을 도착지에서 이만큼(도) 떨어뜨림
-const SEOUL_CITY_HALL = { lat: 37.5665, lng: 126.978 }
 // 지도는 시트 뒤까지 화면 전체 (시트를 내리면 지도가 보여요). 아래 시트(404px)에 가리지 않는 곳에 맞춰요 (11/04)
 const ROUTE_MAP_PADDING = { top: 120, right: 40, bottom: 444, left: 40 }
 
 const route = useRoute()
 const router = useRouter()
 const tripStore = useTripStore()
-const isDemo = ref(isFakeGps())
 
 const phase = ref('loading') // loading / none / done / gps / gps-error / ready
 const message = ref('')
@@ -55,7 +48,6 @@ const modeKey = ref('walk')
 const isRerouting = ref(false)
 const isArrived = ref(false)
 let watchId = null
-let demoTimer = null
 let lastTrackAt = 0
 let lastRerouteAt = 0
 let offCount = 0
@@ -79,18 +71,13 @@ async function start() {
     message.value = e.message
     return
   }
-  if (isDemo.value) {
-    await startDemo()
-  } else {
-    phase.value = 'gps'
-    watchGps()
-  }
+  phase.value = 'gps'
+  watchGps()
 }
 
 function stopMoving() {
   if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId)
   watchId = null
-  clearInterval(demoTimer)
 }
 
 // ------------------------------------------------------------ 위치
@@ -108,14 +95,6 @@ function watchGps() {
     },
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
   )
-}
-
-// 위치를 못 받을 때 시연용 이동으로
-function showDemo() {
-  stopMoving()
-  isDemo.value = true
-  setFakeGps(true)
-  startDemo()
 }
 
 function retryGps() {
@@ -174,16 +153,12 @@ function applyStatus(status) {
   if (index < 0) index = stops.findIndex((stop) => stop.reach !== 'done' && stop.reach !== 'here')
   if (index < 0) {
     phase.value = 'done'
-    return null
+    return
   }
   const stop = stops[index]
   destination.value = { id: stop.id, no: index + 1, name: stop.name, lat: stop.lat, lng: stop.lng, moveMode: stop.moveMode, fixed: stop.fixed, time: stop.time }
   const here = stops.find((item) => item.reach === 'here')
   originName.value = here ? here.name : '지금 위치'
-  // 시연 출발점: 지금 있는 곳 → 마지막으로 다녀온 곳 → 도착지 근처
-  let before = here
-  for (let i = index - 1; i >= 0 && !before; i--) if (stops[i].reach === 'done') before = stops[i]
-  return before ? { lat: before.lat, lng: before.lng } : { lat: stop.lat - DEMO_START_OFFSET, lng: stop.lng - DEMO_START_OFFSET }
 }
 
 // 네 가지 수단 길을 한꺼번에 받음 (못 찾은 수단은 available=false + 이유)
@@ -251,39 +226,10 @@ async function arrive(lat, lng) {
   }, 1200)
 }
 
-// ------------------------------------------------------------ 시연용 이동
-async function startDemo() {
-  phase.value = 'gps'
-  try {
-    const status = await getLiveStatus(tripId.value, SEOUL_CITY_HALL.lat, SEOUL_CITY_HALL.lng)
-    const origin = applyStatus(status)
-    if (!origin) return
-    position.value = origin
-    await loadGuides(origin.lat, origin.lng)
-    walkDemo()
-  } catch (e) {
-    message.value = e.message
-    phase.value = 'none'
-  }
-}
-
-// 고른 수단 경로선을 따라 내 위치를 옮김 (수단을 바꾸면 지금 자리에서 그 경로로 다시)
-function walkDemo() {
-  clearInterval(demoTimer)
-  const path = guide.value && guide.value.available ? guide.value.coords : []
-  if (path.length < 2) return
-  const total = pathLength(path)
-  let along = snap.value ? snap.value.along : 0
-  demoTimer = setInterval(() => {
-    along = Math.min(total, along + total / DEMO_STEP_COUNT)
-    const [lat, lng] = pointAlongPath(path, along)
-    onMove(lat, lng, 10)
-  }, DEMO_STEP_MS)
-}
+// 수단을 바꾸면 이탈 판정을 처음부터
 watch(modeKey, () => {
   hasJoined.value = false
   offCount = 0
-  if (isDemo.value && phase.value === 'ready') walkDemo()
 })
 
 // ------------------------------------------------------------ 화면 값
@@ -437,7 +383,6 @@ const statusText = computed(() => {
           <h2 class="h-title">지금 위치를 받을 수 없어요</h2>
           <p class="t-cap">{{ message }}</p>
           <button type="button" class="btn btn--primary btn--lg" @click="retryGps">다시 시도</button>
-          <button v-if="devMode.isOn" type="button" class="btn btn--secondary btn--lg" @click="showDemo">시연용 이동으로 보기</button>
         </section>
         <PageMessage v-else is-loading title="지금 위치를 찾는 중이에요" text="위치를 받으면 다음 장소까지 길을 찾아요" />
         </div>

@@ -3,13 +3,12 @@ import { toDuration } from '@/utils/time'
 // 여행 중 지도 아래의 일정 카드 줄 (옆으로 넘겨 보기) + 카드 사이 이동 칩
 // cards: [{ no, img, title, sub, subCls, state: 'done'|'now'|'', fixed, leg, legState }]
 //   leg: 앞 장소에서 오는 이동 { mode, min, dist } / legState: 'past'(지나감) | 'now'(지금 이동할 구간) | ''
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { modes } from '@/data/places'
 
 const props = defineProps({
   cards: { type: Array, required: true },
   selected: { type: Number, default: 0 },
-  autoFocus: { type: Boolean, default: false }, // 시연 계정(11/09): 지금 장소·다음 갈 곳이 바뀌면 그 카드로 자동으로 넘김
   focus: { type: Object, default: null },       // 지도 핀을 눌렀을 때 { no, at }: 그 카드를 가운데로 (11/12). at은 같은 핀을 다시 눌러도 바뀌게 하는 값
   showEnd: { type: Boolean, default: false },   // 맨 끝에 "여행 끝내기" 카드 (11/12)
 })
@@ -127,23 +126,6 @@ function onWheel(e) {
   e.preventDefault()
   box.value.scrollLeft += e.deltaY
 }
-
-// 도착해서 지금 장소가 바뀌거나, 떠나서 다음 갈 곳이 바뀌면 그 카드로 자동으로 넘겨요 (11/09 시연 피드백)
-// 지금 있는 곳(now)이 있으면 그 카드, 이동 중이면 아직 안 간 첫 카드
-const focusNo = computed(() => {
-  const nowCard = props.cards.find((card) => card.state === 'now')
-  if (nowCard) return nowCard.no
-  const nextCard = props.cards.find((card) => card.state !== 'done')
-  return nextCard ? nextCard.no : null
-})
-watch(focusNo, async (no, oldNo) => {
-  if (!props.autoFocus || no == null || no === oldNo || drag) return
-  await nextTick() // 카드 모양(지금·다녀옴)이 화면에 바뀐 뒤에 위치를 재요
-  centerCard(no, () => {
-    // 도착한 곳이면 지도 핀 강조도 그 카드로. 이동 중(다음 갈 곳)은 지도가 내 위치를 따라가니 알리지 않음
-    if (props.cards.some((card) => card.no === no && card.state === 'now')) emit('scrolled', no)
-  })
-})
 
 // 지도 핀을 누르면 그 카드를 가운데로 (11/12). 선택(selected)은 손으로 넘길 때도 바뀌어서, 그걸 보면 넘기는 중에 끌려가요 → 핀 신호만 봄
 watch(() => props.focus, async (focus) => {

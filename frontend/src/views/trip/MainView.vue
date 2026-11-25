@@ -25,9 +25,7 @@ import { showTrashToast } from '@/utils/trash'
 import StopThumb from '@/components/trip/StopThumb.vue'
 import { MOVE_CODES } from '@/utils/styleCodes'
 import { showToast } from '@/utils/toast'
-import { appNow } from '@/utils/devMode'
 import { daysLeft, isTodayTrip, pickHomeTrip, toShortDate, toTransportText, tripBadge, tripDetailLink } from '@/utils/tripView'
-import { withoutPractice } from '@/utils/practice'
 
 const LIVE_RADIUS_M = 1500 // 여행 중: 지금 위치에서 걸어서·한두 정거장 (20분 안)
 const TRIP_AREA_RADIUS_M = 2000 // 여행 전: 여행지(일정 장소 가운데) 둘레
@@ -62,7 +60,7 @@ async function load() {
   isLoading.value = true
   error.value = ''
   try {
-    const trips = withoutPractice(await getTripList()) // 시연 연습 복사본은 숨김 (진행 중이면 보임)
+    const trips = await getTripList()
     const picked = pickHomeTrip(trips)
     trip.value = picked ? await getTrip(picked.id) : null
     lastDoneTrip = picked ? null : pickLastDoneTrip(trips)
@@ -188,7 +186,7 @@ const countdown = computed(() => {
   }
   const next = dayStops.value.find((stop) => stop.state === 'todo')
   if (!next) return { cap: '오늘 일정', big: '모두 다녀왔어요' }
-  const now = appNow() // 개발자 모드면 시연 시계 (11/06)
+  const now = new Date()
   const left = toMinutes(next.time) - (now.getHours() * 60 + now.getMinutes())
   if (left > 0) return { cap: next.name + ' (' + next.time + ')까지', big: toDuration(left) }
   // 시각이 이미 지났으면 "지금 출발" 대신 얼마나 지났는지 (11/16)

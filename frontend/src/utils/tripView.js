@@ -2,7 +2,6 @@
 // 화면 모양은 원래 가짜 데이터(data/trips.js)와 같아요: time, name, dur, img, meta, imp, wx, fixed, leg, x, y
 import { imageFor, isStayStop, toMapPositions } from '@/utils/mapView'
 import { toDuration } from '@/utils/time'
-import { appNow } from '@/utils/devMode'
 import { addDays } from '@/utils/dates'
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토']
@@ -23,7 +22,7 @@ const DAY_MS = 86400000 // 하루(밀리초)
 
 // "2026-10-24" → 오늘부터 며칠 남았는지 (오늘 0, 지난 날은 음수)
 export function daysLeft(dateText) {
-  const today = appNow() // 개발자 모드면 시연 시계 (11/06)
+  const today = new Date()
   today.setHours(0, 0, 0, 0)
   return Math.round((new Date(dateText + 'T00:00:00') - today) / DAY_MS)
 }

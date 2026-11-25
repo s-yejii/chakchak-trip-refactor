@@ -9,7 +9,6 @@ import EmptyTripCard from '@/components/common/EmptyTripCard.vue'
 import PageMessage from '@/components/common/PageMessage.vue'
 import { getArchivedTrips, getTripList } from '@/api/trips'
 import { daysLeft, toShortDate, tripDetailLink } from '@/utils/tripView'
-import { withoutPractice } from '@/utils/practice'
 
 const serverTrips = ref(null) // null: 아직 못 읽음
 const error = ref('')
@@ -20,7 +19,7 @@ const store = useTripStore() // 새 여행 만들기를 누르면 하다 만 AI 
 async function load() {
   error.value = ''
   try {
-    serverTrips.value = withoutPractice(await getTripList()) // 시연 연습 복사본은 숨김
+    serverTrips.value = await getTripList()
     archivedCount.value = (await getArchivedTrips()).length
   } catch (e) {
     error.value = e.message
