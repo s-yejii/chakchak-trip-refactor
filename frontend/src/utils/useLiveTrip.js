@@ -10,7 +10,7 @@ import { ref } from 'vue'
 import { getLiveStatus, getTrip, getTripList, sendTrack } from '@/api/trips'
 import { useTripStore } from '@/stores/trip'
 
-const STATUS_INTERVAL_MS = 30000 // 지금 상황 다시 계산 간격
+const STATUS_INTERVAL_MS = 30000 // 3초마다 요청
 const TRACK_MIN_GAP_MS = 20000 // GPS 저장 최소 간격
 const DEMO_STEP_MS = 4000 // 시연 모드: 한 걸음 간격
 const DEMO_STEPS_PER_STOP = 3 // 시연 모드: 장소 사이를 몇 걸음에 가는지
@@ -76,7 +76,7 @@ export function useLiveTrip() {
     if (!tripId.value || !position.value) return
     try {
       const [nextStatus, nextTrip] = await Promise.all([ // Promise.all: 두 요청을 같이 보내고 둘 다 올 때까지 기다림
-        getLiveStatus(tripId.value, position.value.lat, position.value.lng),
+        getLiveStatus(tripId.value, position.value.lat, position.value.lng), // api/trips.js: POST /live/status
         getTrip(tripId.value),
       ])
       status.value = nextStatus
@@ -85,7 +85,7 @@ export function useLiveTrip() {
       phase.value = 'ready'
     } catch (e) {
       error.value = e.message
-      if (e.status === 400 || e.status === 404) phase.value = 'none' // 그새 여행이 끝났거나 지워짐
+      if (e.status === 400 || e.status === 404) phase.value = 'none' // 여행 종료나 삭제 등 여행중 아닐때 에러처리
     }
   }
 
