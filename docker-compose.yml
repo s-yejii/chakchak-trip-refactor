@@ -5,7 +5,7 @@
 #   진행 보기:       docker compose logs -f db
 #   다시 처음부터:   docker compose down -v    (도커 DB의 데이터가 전부 지워져요)
 #   포트 5433: 내 PC에 설치된 PostgreSQL(5432)과 같이 쓰려고. Spring은 application-local.properties에서 5433으로 바꿔요
-# ── 전부 도커로 (시연 PC·AWS 서버) ──
+# ── 전부 도커로 (발표 PC·AWS 서버) ──
 #   준비: .env.example을 복사해 .env로 저장하고 키를 채워요
 #   켜기:  docker compose --profile app up -d --build   → 브라우저에서 http://서버주소 (80번)
 #   끄기:  docker compose --profile app down             (데이터·사진은 볼륨에 남아요)
@@ -20,7 +20,7 @@ services:
       POSTGRES_DB: tripbiseo
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:?.env 파일에 DB_PASSWORD를 적어 주세요}
-      TZ: Asia/Seoul                       # 90·95번이 '오늘' 날짜로 데이터를 만들어서 한국 시간으로
+      TZ: Asia/Seoul                       # 90번이 '오늘' 날짜로 데이터를 만들어서 한국 시간으로
       PGTZ: Asia/Seoul
     ports:
       - "127.0.0.1:5433:5432"              # 이 PC 안에서만 접속 (11/16: AWS에서 DB가 인터넷에 열리지 않게)
