@@ -16,12 +16,12 @@ import com.tripbiseo.trip.dto.Stop;
 class CafeStayTest {
 
     @Test
-    void 시연_카드_30분이면_여유_13분일_때_38분_쉬고_5분_전_도착() {
+    void 카페_30분이면_여유_13분일_때_38분_쉬고_5분_전_도착() {
         assertEquals(38, CafeStay.stayMinutes(13)); // 18:05 내려와 원더브레드, 30분 있으면 회식 13분 전 → 8분 더
     }
 
     @Test
-    void 시연_콘웨이커피_30분이면_1분_늦을_때_24분으로_줄여_5분_전_도착() {
+    void 콘웨이커피_30분이면_1분_늦을_때_24분으로_줄여_5분_전_도착() {
         assertEquals(24, CafeStay.stayMinutes(-1)); // 미리보기 "1분 늦어요" 대신 24분 쉬었다 가기
     }
 

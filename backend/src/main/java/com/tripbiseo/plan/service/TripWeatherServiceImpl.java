@@ -242,7 +242,7 @@ public class TripWeatherServiceImpl implements TripWeatherService {
     }
 
     private LocalDate today() {
-        return Geo.now().toLocalDate(); // 시연 시계가 생기면 그 날짜를 따라가요
+        return Geo.now().toLocalDate();
     }
 
     private static Integer round(Double value) {

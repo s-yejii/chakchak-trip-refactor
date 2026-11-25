@@ -292,7 +292,7 @@ public class AlternativeServiceImpl implements AlternativeService {
     }
 
     /**
-     * 남은 곳이 예약(예: 서울역 KTX) 하나뿐일 때: 지금 바로 가는 방법 두 가지 (11/08 시연 돌발: 타임스퀘어에서 늦어짐).
+     * 남은 곳이 예약(예: 서울역 KTX) 하나뿐일 때: 지금 바로 가는 방법 두 가지 (11/08).
      * A 지하철(대중교통)로 바로 / B 택시로 바로. 둘 다 실제 길찾기 값, 예약을 빼는 대안은 만들지 않음
      */
     private List<Alternative> makeGoNowAlternatives(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {

@@ -16,7 +16,7 @@ import com.tripbiseo.live.dto.TrackPoint;
 @Mapper
 public interface TrackMapper {
 
-    /** GPS 한 점 저장. accuracy는 선택이라 null 가능 (그래서 Double). recordedAt = Geo.now() (시연 계정은 시연 시계, 11/17) */
+    /** GPS 한 점 저장. accuracy는 선택이라 null 가능 (그래서 Double). recordedAt = Geo.now() */
     int insertTrack(@Param("tripId") long tripId, @Param("lat") double lat, @Param("lng") double lng,
                     @Param("accuracy") Double accuracy, @Param("recordedAt") LocalDateTime recordedAt);
 

@@ -52,9 +52,25 @@ public final class Geo {
         return rest == 0 ? hours + "시간" : hours + "시간 " + rest + "분";
     }
 
-    /** 지금 한국 시각 (시연 계정이 시연 시계를 맞췄으면 그만큼 옮긴 시각, 11/06) */
+    // 테스트에서만 사용: "지금"을 정해 둔 시각으로 고정 (null이면 진짜 시각)
+    private static ZonedDateTime fixedNowForTest;
+
+    /** 지금 한국 시각 */
     public static ZonedDateTime now() {
-        return ZonedDateTime.now(KST).plusSeconds(DemoClock.offsetSeconds());
+        if (fixedNowForTest != null) {
+            return fixedNowForTest;
+        }
+        return ZonedDateTime.now(KST);
+    }
+
+    /** 테스트에서만 사용: "지금"을 이 시각으로 고정 */
+    public static void setFixedNowForTest(ZonedDateTime time) {
+        fixedNowForTest = time;
+    }
+
+    /** 테스트에서만 사용: 고정을 풀고 진짜 시각으로 */
+    public static void clearFixedNowForTest() {
+        fixedNowForTest = null;
     }
 
     /** 지금 한국 시각을 자정부터 센 분으로 */

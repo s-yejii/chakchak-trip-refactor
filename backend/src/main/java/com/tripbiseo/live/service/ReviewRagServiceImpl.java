@@ -44,7 +44,7 @@ public class ReviewRagServiceImpl implements ReviewRagService {
     private static final int KEYWORD_MIN_COUNT = 2;          // 예전 방식: 리뷰 2개 이상에 글자가 나와야 인정
     private static final int MIN_QUOTE_LENGTH = 5;           // 인용문이 이보다 짧으면 근거로 안 봄 ("좋아요" 한 마디)
     private static final int MAX_REASON_LENGTH = 40;
-    private static final int COMPARE_RADIUS_M = 500;         // 평가 후보: 시연 장소에서 500m 안 (임베딩 범위와 같음)
+    private static final int COMPARE_RADIUS_M = 500;         // 평가 후보: 주요 동선 장소에서 500m 안 (임베딩 범위와 같음)
     private static final int COMPARE_TOP = 5;                // 평가: 방식마다 상위 5곳 (Precision@5)
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRagServiceImpl.class);

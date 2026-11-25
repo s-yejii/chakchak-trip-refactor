@@ -16,7 +16,7 @@ class CaptureDatesTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 16);
 
     // 합계 비교는 DB·Gemini를 안 써서 null로 만들어도 돼요
-    private final CaptureServiceImpl captureService = new CaptureServiceImpl(null, null, null, null);
+    private final CaptureServiceImpl captureService = new CaptureServiceImpl(null, null);
 
     @Test
     void 영수증_어제_날짜는_올해() {

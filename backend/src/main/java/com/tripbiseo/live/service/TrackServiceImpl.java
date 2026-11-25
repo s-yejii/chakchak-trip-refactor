@@ -57,7 +57,7 @@ public class TrackServiceImpl implements TrackService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
 
         // 2. 지금 점 저장
-        LocalDateTime now = Geo.now().toLocalDateTime(); // 시연 계정은 시연 시계 (회고 다시 보기, 11/17)
+        LocalDateTime now = Geo.now().toLocalDateTime(); // 서버 지금 시각 (11/17)
         trackMapper.insertTrack(tripId, request.getLat(), request.getLng(), request.getAccuracy(), now);
 
         // 3. 판정할 수 없는 점이면 여기서 끝

@@ -12,16 +12,16 @@ import com.tripbiseo.live.dto.ReviewVector;
 
 /**
  * ④ 리뷰 RAG: 리뷰 임베딩 (review_embedding). SQL은 resources/mapper/live/ReviewEmbeddingMapper.xml
- * 시연 동선 장소 500m 안, 가게마다 긴 리뷰 6개만 임베딩해요 (약 1,830개, 무료 한도 하루 약 1,000개 때문에 11/15·16에 줄임)
+ * 주요 동선 장소 500m 안, 가게마다 긴 리뷰 6개만 임베딩해요 (약 1,830개, 무료 한도 하루 약 1,000개 때문에 11/15·16에 줄임)
  */
 @Mapper
 public interface ReviewEmbeddingMapper {
 
-    /** 아직 임베딩이 없는 시연 동선 리뷰를 count개 (minLength자 이상, 가게마다 긴 순 perPlace개 안에서, 리뷰 id 순) */
+    /** 아직 임베딩이 없는 주요 동선 리뷰를 count개 (minLength자 이상, 가게마다 긴 순 perPlace개 안에서, 리뷰 id 순) */
     List<ReviewText> selectReviewToEmbedList(@Param("count") int count, @Param("minLength") int minLength,
                                              @Param("perPlace") int perPlace);
 
-    /** 아직 임베딩이 없는 시연 동선 리뷰 수 (위와 같은 범위) */
+    /** 아직 임베딩이 없는 주요 동선 리뷰 수 (위와 같은 범위) */
     int selectRemainingCount(@Param("minLength") int minLength, @Param("perPlace") int perPlace);
 
     /** 임베딩 여러 개를 INSERT 한 문장으로 저장 (이미 있으면 건너뜀) */
