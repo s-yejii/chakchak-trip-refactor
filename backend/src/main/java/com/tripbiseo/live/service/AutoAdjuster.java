@@ -44,7 +44,7 @@ public class AutoAdjuster {
     /** 칸에서 떠난 직후: 늦게 떠났으면 뒤 일정을 밀거나 줄이고 안내 */
     public void adjustAfterLeave(long memberId, long tripId, Stop left) {
         int lateMin = roundDown(Geo.nowMinutes() - liveStopFinder.getLeaveMinutes(left)); // 5분 단위로 (걸어서 나온 1~2분은 빼고)
-        if (lateMin < LATE_LEAVE_MIN || LiveStopFinder.isStay(left)) {
+        if (lateMin < LATE_LEAVE_MIN || liveStopFinder.isStay(left)) {
             return;
         }
         Trip trip = tripService.getTrip(memberId, tripId);
@@ -112,7 +112,7 @@ public class AutoAdjuster {
         for (Stop stop : before) {
             int stay = liveStopFinder.getStay(stop);
             boolean isMust = "must".equals(stop.getImportance()); // 꼭 갈 곳(예: 선물 사러 타임스퀘어)은 안 줄임
-            if (left <= 0 || LiveStopFinder.isStay(stop) || isMust || stay <= 0) {
+            if (left <= 0 || liveStopFinder.isStay(stop) || isMust || stay <= 0) {
                 continue;
             }
             int cut = Math.min(left, roundDown(stay - (int) Math.ceil(stay * KEEP_RATE)));
