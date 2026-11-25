@@ -27,7 +27,7 @@ public class ReviewEmbedder {
 
     public static final int MAX_BATCH = 100;        // Gemini가 한 번에 받는 글 최대 개수
     public static final int DIMENSIONS = 768;       // review_embedding.embedding vector(768)과 같아야 함
-    private static final String URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:batchEmbedContents";
+    private static final String URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:batchEmbedContents"; // 제미나이에게 보내서 응답받는..url
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 30000;
 
@@ -79,7 +79,7 @@ public class ReviewEmbedder {
             throw new ApiException(503, "Gemini 키가 없어요. 환경변수 GEMINI_API_KEY를 확인해 주세요.");
         }
         try {
-            JsonNode root = restClient.post()
+            JsonNode root = restClient.post() //restcontroller에게 요청이 감 -> 아래 URL로 감 (제미나이)
                     .uri(String.format(URL, model))
                     .header("x-goog-api-key", apiKey)
                     .body(makeRequestBody(texts, taskType))

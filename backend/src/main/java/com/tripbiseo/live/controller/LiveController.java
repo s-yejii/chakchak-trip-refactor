@@ -121,3 +121,7 @@ public class LiveController {
         return alternativeService.getSwapCandidateList(loginUser.id(), id, stopId, lat, lng);
     }
 }
+
+/**post 저장용으로 사용(url창에 남지않음)
+ * gep 
+ */
