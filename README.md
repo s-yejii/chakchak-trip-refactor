@@ -141,7 +141,6 @@ docker compose --profile app up -d --build
 |---|---|
 | [docs/API.md](docs/API.md) | API 주소·요청·응답 |
 | [docs/DB.md](docs/DB.md) | 테이블 목록과 컬럼 |
-| [docs/DEMO.md](docs/DEMO.md) | 시연 흐름 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 팀에서 정한 것 |
 
 ## 데이터 출처

@@ -114,35 +114,6 @@
 | `GET /api/plans/weather` | 여행 날짜 날씨(기온·습도·하늘·비 시작 시각) + 기온별 옷차림. 기상청 단기예보라 3일 뒤까지 | trip/PlanCheckView (TripWeather) | 있음 (11/06) |
 | `GET /api/plans/hangang-bus` | 예약까지 시간이 많이 뜰 때 한강버스로 가는 방법 하나 (없으면 204) | after/RouteGuideView (HangangBusOption, ⑤ 석진 OK) | 있음 (11/16) |
 | (주소 미정) | 숙소 핀 | plan/StayPinView | 확인 필요 |
-| `GET /api/dev/status` | [개발자 모드] 시연 계정인지 + 시연 시계 상태 | member/MyView (VersionTap), live/DevDot | 있음 (11/06) |
-| `POST /api/dev/clock` · `POST /api/dev/clock/forward` · `POST /api/dev/clock/speed` · `DELETE /api/dev/clock` | [개발자 모드] 시연 시계 맞추기 · 빨리 감기 · 진짜 시각으로 (시연 계정만) | live/DevDot | 있음 (11/06) |
-| `GET /api/dev/scenario` | [개발자 모드] AI 일정 화면에 미리 채울 발표 시나리오 출발지·예약(KTX)·숙소 (시연 계정만, 값은 `plan/service/DemoScenario.java`) | plan/PlanAiView | 있음 (11/08) |
-
-#### 개발자 모드 · 시연 시계 (11/06, ③)
-발표 시연 계정만 쓰는 시계예요. 시연 계정은 환경변수 `DEMO_ACCOUNTS`(아이디를 쉼표로, `application-local.properties`)로 정하고 코드·DB에는 적지 않아요.
-시계를 맞추면 **그 계정의 요청을 처리하는 동안만** 서버의 `Geo.now()`가 그 시각이 돼요 (도착 판정·지연 계산·알림이 모두 따라감). 다른 계정은 진짜 시각 그대로이고, 서버를 다시 켜면 진짜 시각으로 돌아가요.
-화면: 마이 맨 아래 "버전 1.0.0"을 5번 연달아 누르면 `GET /api/dev/status`로 확인해서 켜지고, 여행 중 화면의 반투명 점(DevDot)에서 써요. 가짜 GPS는 화면 쪽 기능이라 API가 없어요.
-
-| 메서드 · 주소 | 요청 | 하는 일 |
-|---|---|---|
-| `GET /api/dev/status` | 없음 | 시연 계정인지 + 지금 시연 시계 |
-| `POST /api/dev/clock` | `{ "date": "2026-11-07", "time": "18:05" }` (date를 비우면 오늘) | 그 시각으로 맞춤 |
-| `POST /api/dev/clock/forward` | `{ "minutes": 15 }` (1~720) | 그만큼 빨리 감기 |
-| `POST /api/dev/clock/speed` | `{ "speed": 60 }` (0~600, 0이면 멈춤) | 시연 시계 배속: 진짜 1초에 speed초씩 흐름. 응답 `speed` 칸 (11/08) |
-| `DELETE /api/dev/clock` | 없음 | 진짜 시각으로 |
-| `POST /api/dev/rain` | `{ "from": "13:00" }` | 시연 비 예보 넣기: 그 계정은 기상청 대신 "오늘 13:00부터 비(강수확률 80%)"로 봄 (돌발 ②) |
-| `DELETE /api/dev/rain` | 없음 | 시연 비 예보 빼기 (진짜 예보로) |
-| `GET /api/dev/scenario` | 없음 | `{ originName, originAddress, originLat, originLng, fixed: [{ name, time, day }], stayName, stayAddress, stayLat, stayLng, stayCheckInTime, stayCheckOutTime }` (시연 계정 아니면 403). 시연 계정은 `POST /api/plans/generate`도 고른 조건과 상관없이 이 시나리오 일정(날짜만 고른 날)을 돌려줘요 |
-
-**응답** (네 개 모두 같음)
-```json
-{ "allowed": true, "now": "2026-11-07T18:05", "offsetMinutes": 1558, "rainFrom": "13:00" }
-```
-- `allowed`: 시연 계정이면 true. false면 화면은 개발자 모드를 열지 않음
-- `now`: 서버가 이 계정에 대해 지금으로 보는 시각 (분까지), `offsetMinutes`: 진짜 시각과의 차이 (0이면 진짜 시각)
-- `rainFrom`: 시연 비 시작 시각, 안 넣었으면 null
-
-**오류** 401 "로그인이 필요해요." · 403 "시연 계정만 쓸 수 있어요." · 400 "날짜는 2026-11-07, 시각은 18:05처럼 보내 주세요." · 400 "빨리 감기는 1분부터 720분까지 돼요." · 400 "비 시작 시각은 13:00처럼 보내 주세요."
 
 ---
 
@@ -161,7 +132,7 @@
 | `POST /api/trips/{id}/live/apply` | 고른 대안을 일정에 반영 | live/AltTrimView, live/AltDropView, live/AltSwapView → live/AppliedView | 있음 |
 | `POST /api/trips/{id}/live/preview` | 직접 고친 남은 일정 계산 (저장 안 함) | live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView | 있음 |
 | `GET /api/trips/{id}/live/swap-candidates` | 바꿀 장소 후보 (바꿨을 때 여유 포함) | live/AltSwapView | 있음 |
-| `POST /api/live/rag/embed` | 리뷰 RAG 준비: 시연 동선 500m 안 리뷰 임베딩 채우기 (개발용) | 화면 없음 | 있음 (11/15) |
+| `POST /api/live/rag/embed` | 리뷰 RAG 준비: 주요 동선 500m 안 리뷰 임베딩 채우기 (개발용) | 화면 없음 | 있음 (11/15) |
 | `POST /api/live/rag/rank` | 후보 가게를 분위기로 줄 세워 보기 (개발·평가용) | 화면 없음 | 있음 (11/15) |
 | `POST /api/live/rag/compare` | 같은 후보에서 A(글자)·B(벡터)·C(RAG) 결과 비교 (평가용, `docs/rag-eval/run_eval.py`) | 화면 없음 | 있음 (11/16) |
 | (주소 미정) | 줄서기 대기 시간 반영 | live/LiveView | 확인 필요 |
@@ -1184,9 +1155,9 @@
 
 ### `GET /api/plans/hangang-bus` (11/16)
 
-길 안내에서 다음 칸이 예약(고정)일 때, 지하철·버스로 바로 가면 한참 기다려야 하면 "한강버스로도 가요" 한 줄. 선착장·시간표는 ① `db/24_hangang_bus.sql`(읽기만), 길찾기는 `RouteClient`(걸어서 15분 안이면 걷기, 넘으면 버스·지하철. 내린 선착장 → 목적지를 거리로 어림했으면 10분 더), 비는 ④ `LiveWeatherChecker`(시연 비 포함).
+길 안내에서 다음 칸이 예약(고정)일 때, 지하철·버스로 바로 가면 한참 기다려야 하면 "한강버스로도 가요" 한 줄. 선착장·시간표는 ① `db/24_hangang_bus.sql`(읽기만), 길찾기는 `RouteClient`(걸어서 15분 안이면 걷기, 넘으면 버스·지하철. 내린 선착장 → 목적지를 거리로 어림했으면 10분 더), 비는 ④ `LiveWeatherChecker`.
 
-- 요청: `?fromLat=37.5616&fromLng=126.9827&toLat=37.5126&toLng=127.1020&arriveBy=15:00` (+ `now=12:40` 없으면 지금 시각, 시연 계정은 시연 시계) · 로그인 필요
+- 요청: `?fromLat=37.5616&fromLng=126.9827&toLat=37.5126&toLng=127.1020&arriveBy=15:00` (+ `now=12:40` 없으면 지금 시각) · 로그인 필요
 - 보여 주는 조건 (모두): ① 탈 선착장에 배 5분 전까지 감 ② 예약 10분 전까지 도착 ③ 바로 가면 예약 전 30분 넘게 기다림 ④ 배에서 내리기 전에 비가 시작하지 않음. 하나라도 아니면 **204 (내용 없음)**
 - 후보가 여러 개면 목적지에 가장 빨리 도착하는 배. 탈 선착장은 6km 안 가까운 3곳, 내릴 선착장은 목적지 4km 안 가장 가까운 1곳 (중간에 내려 지하철로 갈아타는 안은 안 권함). 여의도 갈아타기는 안 봐요
 - 응답 200:
@@ -1493,7 +1464,7 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 **오류** 공통 오류 · 404 "남은 일정에서 찾을 수 없어요." · 400 "고정 일정은 바꿀 수 없어요."
 
 ### `POST /api/live/rag/embed`
-리뷰 RAG 준비: 아직 임베딩이 없는 시연 동선 장소 500m 안 리뷰 중 20자 이상·가게마다 긴 순 6개(약 1,830개, Gemini 무료 한도 하루 약 1,000개 때문에 범위를 줄임)를 Gemini 임베딩(768차원)으로 바꿔 `review_embedding`에 저장해요. 개발용이라 화면에서 안 불러요. `remaining`이 0이 될 때까지 여러 번 부르면 되고, 이미 한 리뷰는 건너뛰어요. · **리뷰 RAG 관리 계정(ragadmin, `RAG_ADMIN_ACCOUNTS`)만**, 아니면 403 "리뷰 RAG 관리 계정만 쓸 수 있어요." · 11/15 추가
+리뷰 RAG 준비: 아직 임베딩이 없는 주요 동선 장소 500m 안 리뷰 중 20자 이상·가게마다 긴 순 6개(약 1,830개, Gemini 무료 한도 하루 약 1,000개 때문에 범위를 줄임)를 Gemini 임베딩(768차원)으로 바꿔 `review_embedding`에 저장해요. 개발용이라 화면에서 안 불러요. `remaining`이 0이 될 때까지 여러 번 부르면 되고, 이미 한 리뷰는 건너뛰어요. · **리뷰 RAG 관리 계정(ragadmin, `RAG_ADMIN_ACCOUNTS`)만**, 아니면 403 "리뷰 RAG 관리 계정만 쓸 수 있어요." · 11/15 추가
 
 **요청** 쿼리 `limit`(선택, 1~5000, 기본 1000) = 이번에 바꿀 최대 개수
 
