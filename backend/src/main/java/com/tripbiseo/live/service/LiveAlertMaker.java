@@ -13,7 +13,7 @@ import com.tripbiseo.trip.dto.OpenInfo;
 import com.tripbiseo.trip.dto.Stop;
 
 /**
- * ④ 지금 상황(status)의 출발 알림(leave)과 화면 맨 위 알림(alert) 만들기.
+ * 
  * StatusServiceImpl 안에서만 쓰는 도우미라 인터페이스 없이 @Component로 둠 (RouteClient와 같은 방식).
  * 숫자 계산은 StatusServiceImpl이 해서 StatusContext로 넘겨 주고, 여기서는 "뭐라고 알릴지"만 정해요.
  */
@@ -22,11 +22,11 @@ public class LiveAlertMaker {
 
     private static final int LEAVE_WINDOW_MIN = 10;  // 출발 시각 앞뒤 10분 안이면 출발 알림
     private static final int TIGHT_SLACK_MIN = 10;   // 고정 일정 여유가 이 이하면 "여유가 얼마 없어요"
-    private static final int LEAVE_NOW_SLACK_MIN = 5; // 나갈 시간이 지났는데 고정 일정 여유가 이 이하면 "지금 안 나가면 늦어요" (늦기 전에 먼저)
+    private static final int LEAVE_NOW_SLACK_MIN = 5; // 고정 일정 여유가 이 이하면 "지금 나가지 않으면 늦어요" (출발 알림 대신)
 
     /**
      * 출발 알림: 출발 시각 앞뒤 10분 안일 때만 (아니면 null)
-     *  - 지금 어떤 칸에 있으면: 그 칸에서 떠날 시각 (도착 + 머묾)
+     *  - 지금 어떤 칸에 있으면: 그 칸에서 떠날 시각 (도착 + 머무는 시간)
      *  - 이동 중이면: 다음 칸에 계획 시각대로 닿으려면 떠나야 하는 시각 (계획 시각 − 이동 시간)
      */
     public LeaveInfo makeLeave(StatusContext context) {
@@ -53,35 +53,31 @@ public class LiveAlertMaker {
 
     /**
      * 화면 맨 위 알림 하나. 여러 개면 위에서부터 먼저 맞는 것 하나만:
-     * 못 닿음(놓침 카드) > 고정 일정 지각(배너) > 지금 안 나가면 늦음(배너) > 더 머묾 > 영업 끝·휴무·머묾 부족 > 출발 > 지난 일정 > 고정 여유 10분 이하 > 비
-     * 11/12 ④: 지연 알림은 고정 일정 기준만. 앞 일정이 밀려서 고정 일정에 늦는 것도 고정 일정 예상 도착에 이미 들어 있어서,
-     *   느슨한 다음 장소 지각(next-)은 알림으로 안 띄움 (같은 지연을 두 번 알리던 문제)
+     * 알람 중복 방지: notice_key가 같으면 같은 알림으로 간주하고, notice_key가 바뀌면 다시 울림
+     * → 놓침 > 늦음 > 곧 늦음 > … 순서로 위에서부터 보고, 처음 맞는 것 하나만 돌려줌
      */
     public LiveAlert makeAlert(StatusContext context, LeaveInfo leave) {
         Stop current = context.getCurrent();
         Stop fixedStop = context.getFixedStop();
         Integer slack = context.getSlack();
-        // 11/12 ④: 고정 일정에 가장 빠른 방법으로도 못 닿으면 "늦음" 대신 "놓침" (가운데 놓침 카드). 유예 0분
+        // 놓침
         if (isLost(context)) {
-            // 어떤 방법으로도 못 맞춤 → 가운데 놓침 카드 (그대로 가기 / 빼고 다음으로 / 식당·카페면 비슷한 가게). 식당인지는 화면이 stops[].meal로 봄
             return newAlert("lost-" + fixedStop.getId(), "danger", fixedStop.getName(), makeLostText(context, fixedStop));
         }
-        // 11/08: 고정 일정(KTX·예약)에 늦는 게 가장 중요해서 맨 먼저. 도착 "목표" 시각을 같이 보여 줘서 기차를 놓친다고 오해하지 않게
+        // 늦음·곧 늦음
         if (isLate(slack)) {
             // key 끝의 숫자는 10분 더 늦어질 때마다 바뀜 → 그때마다 다시 알려 줌
             return newAlert("late-" + fixedStop.getId() + "-" + (-slack) / 10, "danger",
                     "지금대로면 " + fixedStop.getName() + " 도착 목표(" + fixedStop.getTime() + ")보다 " + Geo.toDuration(-slack) + " 늦어요",
                     "누르면 늦지 않는 대안을 볼 수 있어요");
         }
-        if (isAtStopBeforeFixed(context) && slack != null && slack <= LEAVE_NOW_SLACK_MIN) {
-            // 11/09: 나갈 시각 전이라도 여유가 5분 이하면 출발 알림 대신 이 알림 (시연 [다음 장소로]의 출발 전 검사와 같은 기준)
-            // 11/08 주형: 이미 늦은 뒤에 알리면 늦어서, 여유가 조금 남았을 때 먼저 경고 (key가 late-로 시작 → 위에 크게 다시 뜸)
+        if (isAtStopBeforeFixed(context) && slack != null && slack <= LEAVE_NOW_SLACK_MIN) {      
             return newAlert("late-soon-" + fixedStop.getId(), "danger",
                     "지금 나가지 않으면 " + fixedStop.getName() + " 도착 목표(" + fixedStop.getTime() + ")에 늦어요 · 여유 " + Geo.toDuration(slack),
                     "누르면 더 빨리 가는 대안을 볼 수 있어요");
         }
         if (isOverdue(context)) {
-            // 11/08: 머무는 시간이 지나면 한 번만 가볍게 (5분마다 반복하지 않음). 고정 일정에 늦게 되면 위 알림이 대신 뜸
+            // 체류시간 오버시 한번
             Stop nextStop = context.getNextStop();
             return newAlert("overdue-" + current.getId(), "warn",
                     current.getName() + "에서 나갈 시간이에요", nextStop == null ? "계획한 출발 시각이 지났어요" : "다음은 " + nextStop.getName() + "이에요");
