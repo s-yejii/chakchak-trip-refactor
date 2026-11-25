@@ -33,8 +33,6 @@ import naverLogo from '@/assets/brand/naver.svg'
 import { toShortDate } from '@/utils/tripView'
 import { showToast } from '@/utils/toast'
 import { recommendTimeFor } from '@/utils/timeRecommend'
-import { appNow, devMode } from '@/utils/devMode'
-import { getDevScenario } from '@/api/dev'
 
 const WORKSHOP_MIN_PEOPLE = 4 // 워크숍을 고르면 인원은 적어도 이만큼
 const DEFAULT_MOVES = ['지하철', '도보', '버스']
@@ -219,8 +217,7 @@ const toTime = (minutes) => String(Math.floor(minutes / 60)).padStart(2, '0') + 
 function dateText(date) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
 }
-// 지금: 시연 계정은 시연 시계(예: 오늘 15:00), 아니면 진짜 시계 (11/08: 밤에 연습하면 "늦어서 내일로"가 뜨던 문제)
-const appToday = () => (devMode.isOn ? appNow() : new Date())
+const appToday = () => new Date()
 const isToday = () => store.planStartDate === dateText(appToday())
 function nowMinutes() {
   const now = appToday()
@@ -257,9 +254,7 @@ watch(() => store.planStartDate, () => {
   setDefaultTimes()
 })
 // 오늘인데 이미 지난 시작 시각을 고르면 내일로
-//   시연 계정은 빼요: 시나리오 출발 15:00을 [시간 추천]으로 넣을 때 시연 시계가 15:07이면 첫날이 11/11로 밀리던 문제 (11/09)
 watch(() => store.planFromTime, (time) => {
-  if (scenario.value) return
   if (time && isToday() && toMinutes(time) < nowMinutes()) moveToTomorrow()
 })
 if (!store.planFromTime) setDefaultTimes()
@@ -412,53 +407,8 @@ onMounted(() => {
   }
   if (isPicked) moveStep(1)
 })
-// 시연 계정(개발자 모드): 발표 이야기대로 출발지(11/12 종로3가역)를 미리 채워 둠 (11/08 주형)
-//   값은 서버 plan/service/DemoScenario.java 한 곳에 있어요. 사용자가 이미 고른 칸은 안 덮어써요
-const scenario = ref(null)
-const BOARDING_EARLY_MIN = 30 // 마지막 날 예약이 역·터미널이면 30분 전 도착
-const MEAL_AFTER_MIN = 90 // 마지막 날 예약이 식당이면 먹고 끝 (11/12 촬영 시나리오: 스시도 12:30 → 14:00 해산)
-onMounted(async () => {
-  if (!devMode.isOn) return
-  try {
-    scenario.value = await getDevScenario()
-  } catch (e) {
-    return // 시연 계정이 아니거나 서버가 답을 못 하면 평소대로
-  }
-  const setup = scenario.value
-  if (!store.planOrigin) store.planOrigin = { name: setup.originName, address: setup.originAddress, category: '출발지', lat: setup.originLat, lng: setup.originLng }
-  // 11/17 주형: 날짜가 진짜 오늘(11/17, 시연 시계를 맞추기 전에 잡힌 기본값)이면 시연 날짜(11/16)로 → 만든 여행이 'D-1'이 되어 [여행 시작]이 안 보이던 문제
-  const realToday = dateText(new Date())
-  if (setup.demoDate && store.planStartDate === realToday && setup.demoDate !== realToday) {
-    const nights = store.planEndDate ? daysBetween(store.planStartDate, store.planEndDate) : 0
-    store.planStartDate = setup.demoDate
-    if (store.planEndDate) store.planEndDate = addDays(setup.demoDate, nights)
-  }
-  // 예약(산청숯불가든 회식·스시도)은 미리 넣지 않음. 발표자가 "예약한 곳" 단계에서 장소 검색으로 직접 넣어요 (11/09 상재 제보)
-})
-// 숙소는 미리 넣지 않음 (11/08 주형: 시연에서 숙소 단계에서 직접 찾아 넣는 모습을 보여 줌)
-
-// 예약 중 마지막 날·가장 늦은 시각인 것 (시연 계정 끝 시각 기준)
-function lastFixedOf(fixedList) {
-  let last = fixedList[0]
-  for (const item of fixedList) {
-    const isLater = item.day > last.day || (item.day === last.day && toMinutes(item.time) > toMinutes(last.time))
-    if (isLater) last = item
-  }
-  return last
-}
 // "시간 추천": 기본 11:00~20:00, 이미 넣은 예약이 그 밖이면 예약에 맞춰 넓힘 (utils/timeRecommend.js)
 function useRecommendedTime() {
-  // 시연 계정: 시나리오 시각으로 (11/08 주형). 시작은 첫날(11/12 종로3가 11:30), 끝은 마지막 날 예약 기준
-  //   값은 서버 DemoScenario.java 한 곳 (startTime, fixed). 시작·끝은 PlanRuleMaker가 첫날·마지막 날에만 써요
-  if (scenario.value) {
-    const last = lastFixedOf(scenario.value.fixed) // 마지막 날 가장 늦은 예약 (11/15: 16:40 동서울터미널 버스)
-    const isBoarding = /역$|터미널|공항/.test(last.name)
-    const end = toTime(toMinutes(last.time) + (isBoarding ? -BOARDING_EARLY_MIN : MEAL_AFTER_MIN))
-    store.planFromTime = scenario.value.startTime
-    store.planToTime = end
-    showToast('추천 시간 ' + scenario.value.startTime + '~' + end + '로 맞췄어요') // 11/09: 일반 계정과 같은 문구 (아직 안 넣은 예약을 미리 말하지 않음)
-    return
-  }
   // 오늘 여행이면 지금 이후로 맞추고 날짜는 그대로 (하루가 거의 끝났을 때만 내일로, 11/09)
   // 11/14: 이미 넣은 첫날 예약(캡처·검색)이 있으면 그 시각에 맞춰 넓힘
   const firstDayTimes = fixedList.value.filter((item) => !item.day || item.day === 1).map((item) => item.time)

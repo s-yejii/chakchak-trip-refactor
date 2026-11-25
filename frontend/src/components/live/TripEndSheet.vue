@@ -8,7 +8,6 @@ import BottomSheet from '@/components/common/BottomSheet.vue'
 import { SHOW_PRICE_ESTIMATE, toWonText, tripBudget } from '@/utils/budget'
 import { toMinutes } from '@/utils/time'
 import { arrivalGapText } from '@/utils/departure'
-import { devMode } from '@/utils/devMode'
 
 const props = defineProps({
   trip: { type: Object, required: true }, // { title, people, stops: [{ category, mode, state }] }
@@ -34,9 +33,8 @@ const rows = computed(() => [
 // 목표 시각과 비교한 한 줄 (11/09 주형: 그대로 가서 늦었으면 늦었다고 사실대로)
 const gapText = computed(() => {
   if (!props.arrivedAt || !props.plannedAt) return ''
-  // KTX 출발 기준 문구는 시연 계정만 (시연 일정의 서울역 칸 = 출발 19:00). 다른 계정의 역 칸은 "15분 전 도착" 시각이라 목표 기준 그대로
-  const name = devMode.isOn ? props.placeName : ''
-  return arrivalGapText(name, toMinutes(props.arrivedAt), toMinutes(props.plannedAt), props.plannedAt)
+  // 역 칸의 계획 시각은 "15분 전 도착" 시각이라 장소 이름 없이 목표 기준 문구로
+  return arrivalGapText('',toMinutes(props.arrivedAt), toMinutes(props.plannedAt), props.plannedAt)
 })
 const paymentCount = 0 // 결제 메모 (서버 저장이 생기면 여기서 더함)
 </script>

@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 
 import com.tripbiseo.common.external.Route;
 import com.tripbiseo.common.external.RouteClient;
-import com.tripbiseo.common.util.DemoClock;
 import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.live.dto.AltStop;
 import com.tripbiseo.live.dto.Alternative;
@@ -46,9 +44,9 @@ class LinkFitWaitTest {
 
     @BeforeEach
     void setUp() {
-        // 시연 시계로 "지금"을 오늘 12:05에 맞춤 (테스트를 언제 돌려도 같은 결과)
+        // "지금"을 오늘 12:05에 맞춤 (테스트를 언제 돌려도 같은 결과)
         ZonedDateTime noon = LocalDate.now(Geo.KST).atTime(12, 5).atZone(Geo.KST);
-        DemoClock.set(Duration.between(ZonedDateTime.now(Geo.KST), noon).getSeconds());
+        Geo.setFixedNowForTest(noon);
 
         routeClient = mock(RouteClient.class);
         when(routeClient.getRoute(anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any(), anyBoolean())).thenReturn(route(10));
@@ -72,7 +70,7 @@ class LinkFitWaitTest {
 
     @AfterEach
     void tearDown() {
-        DemoClock.clear();
+        Geo.clearFixedNowForTest();
     }
 
     private Stop stop(Long id, String name, String category, double lat, double lng, String time, int stay, boolean isFixed) {

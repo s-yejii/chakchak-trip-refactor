@@ -6,14 +6,10 @@ import { get, post } from '@/api/http'
 import { getTripList } from '@/api/trips'
 import TabBar from '@/components/common/TabBar.vue'
 import TopBar from '@/components/common/TopBar.vue'
-import VersionTap from '@/components/member/VersionTap.vue'
 import { readAlarms, readStyle, saveAlarms } from '@/utils/mySettings'
-import DevDot from '@/components/live/DevDot.vue'
-import { turnOffDevMode } from '@/utils/devMode'
 import { clearAllChats } from '@/utils/askChat'
 import { showToast } from '@/utils/toast'
 import { readTransports } from '@/utils/transports'
-import { withoutPractice } from '@/utils/practice'
 
 // 가짜 데이터: 내 정보 (백엔드가 붙으면 member · member_style · card 테이블)
 const router = useRouter()
@@ -33,7 +29,7 @@ onMounted(async () => {
     return
   }
   try {
-    const trips = withoutPractice(await getTripList()) // 시연 연습 복사본은 숨김
+    const trips = await getTripList()
     tripStats.value = {
       done: trips.filter((trip) => trip.status === 'done').length,
       planned: trips.filter((trip) => trip.status === 'planned').length,
@@ -76,7 +72,6 @@ function setMainCard(index) {
 // 로그아웃: 서버 세션을 지우고 첫 화면으로
 async function logout() {
   await post('/auth/logout')
-  turnOffDevMode() // 다른 사람이 이 브라우저로 로그인해도 개발자 모드가 남지 않게
   clearAllChats() // AI에게 묻기 대화도 전부 지워서 다음 사람에게 안 보이게 (④ 요청, 11/13)
   router.replace('/login')
 }
@@ -86,7 +81,6 @@ async function logout() {
 <template>
   <div class="scr scr-My">
     <div class="app">
-      <DevDot /><!-- 개발자 모드(시연 계정)일 때만 보이는 점: 여행 시작 전에도 시연 시계를 맞출 수 있게 (11/06) -->
       <TopBar title="마이" icon="none" />
 
       <div class="scroll" style="padding-top: 8px; gap: 24px; bottom: 96px">
@@ -175,10 +169,9 @@ async function logout() {
           </div>
         </section>
 
-        <DevDot inline /><!-- 개발자 설정: 시연 계정(개발자 모드)만 보임 · 배속·멈춤·장면·다음 장소 (③ 11/08) -->
         <div class="my-foot">
           <button type="button" class="btn btn--ghost btn--sm" @click="logout"><i class="ic ic--s i-logout" aria-hidden="true"></i>로그아웃</button>
-          <VersionTap />
+          <span class="t-cap subtle tn">버전 1.0.0</span>
         </div>
       </div>
 

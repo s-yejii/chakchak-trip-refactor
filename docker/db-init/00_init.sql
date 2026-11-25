@@ -13,7 +13,7 @@
 \i /db/05_retrip_seed_naver_reviews.sql
 \i /db/06_retrip_seed_tour_seoul.sql
 
-\echo '== 07~10 영등포 크롤링·정제·시연 장소'
+\echo '== 07~10 영등포 크롤링·정제·장소 보정'
 \i /db/07_retrip_crawl_yeongdeungpo.sql
 \i /db/08_retrip_cleanup.sql
 \i /db/09_retrip_seed_yeongdeungpo.sql
@@ -37,9 +37,7 @@
 \i /db/23_retrip_cleanup_6gu.sql
 \i /db/24_hangang_bus.sql
 
-\echo '== 90·95·96 테스트·시연 데이터'
+\echo '== 90 테스트 데이터'
 \i /db/90_test_data.sql
-\i /db/95_demo_seed.sql
-\i /db/96_demo_account.sql
 
 \echo '== 끝: 도커 DB 준비 완료'

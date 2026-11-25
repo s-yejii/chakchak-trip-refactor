@@ -4,17 +4,13 @@
 //   - 30초마다 POST /live/status로 지금 상황을 다시 계산
 //     (11/04: GPS가 바뀔 때마다 다시 계산하던 걸, 위치를 저장할 때(20초 간격)만 같이 하게 바꿈.
 //      휴대폰 GPS는 거의 1초마다 와서 매번 서버 계산·길찾기 API·지도 다시 그리기가 돌았어요)
-//   - 시연 모드(?demo=1): 진짜 GPS 대신 오늘 일정 장소를 차례로 지나가는 가짜 GPS (발표장에서 걸어 다닐 수 없어서)
 // 화면을 떠날 때 stop()을 꼭 불러야 타이머·GPS 감시가 꺼져요.
 import { ref } from 'vue'
 import { getLiveStatus, getTrip, getTripList, sendTrack } from '@/api/trips'
 import { useTripStore } from '@/stores/trip'
 
-const STATUS_INTERVAL_MS = 30000 // 3초마다 요청
+const STATUS_INTERVAL_MS = 30000 // 30초마다 요청
 const TRACK_MIN_GAP_MS = 20000 // GPS 저장 최소 간격
-const DEMO_STEP_MS = 4000 // 시연 모드: 한 걸음 간격
-const DEMO_STEPS_PER_STOP = 3 // 시연 모드: 장소 사이를 몇 걸음에 가는지
-const DEMO_STAY_POINTS = 4 // 시연 모드: 장소마다 찍는 점 수 (서버는 최근 4점이 멈춰 있어야 도착으로 봄)
 
 export function useLiveTrip() {
   const store = useTripStore()
@@ -28,12 +24,10 @@ export function useLiveTrip() {
   const gpsError = ref('')
   let watchId = null
   let statusTimer = null
-  let demoTimer = null
   let lastTrackAt = 0
 
   // 진행 중인 여행이 있으면 시작 (없으면 phase가 none)
-  // isNoGps: 시연 계정 일정대로 흐르기 — 진짜 GPS를 켜지 않고 DemoDrive가 placeAt으로 위치를 정함 (11/09)
-  async function start(isDemo = false, isNoGps = false) {
+  async function start() {
     phase.value = 'loading'
     const id = await findOngoingTripId()
     if (!id) {
@@ -43,11 +37,7 @@ export function useLiveTrip() {
     tripId.value = id
     store.tripId = id
     phase.value = 'gps'
-    if (isDemo) {
-      await startDemo()
-    } else if (!isNoGps) {
-      watchGps()
-    }
+    watchGps()
     statusTimer = setInterval(refresh, STATUS_INTERVAL_MS)
     return true
   }
@@ -55,7 +45,6 @@ export function useLiveTrip() {
   function stop() {
     if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId)
     clearInterval(statusTimer)
-    clearInterval(demoTimer)
     watchId = null
   }
 
@@ -90,11 +79,11 @@ export function useLiveTrip() {
   }
 
   // 위치가 바뀌면: 지도 위 내 위치는 바로, 저장 + 상황 다시 계산은 간격(20초)을 두고
-  async function moveTo(lat, lng, accuracy = null, isForced = false) {
+  async function moveTo(lat, lng, accuracy = null) {
     position.value = { lat, lng }
     store.position = position.value // 대안 화면도 같은 위치를 씀
     const now = Date.now()
-    if (isForced || now - lastTrackAt >= TRACK_MIN_GAP_MS) {
+    if (now - lastTrackAt >= TRACK_MIN_GAP_MS) {
       lastTrackAt = now
       try {
         await sendTrack(tripId.value, lat, lng, accuracy)
@@ -127,42 +116,6 @@ export function useLiveTrip() {
     )
   }
 
-  // 시연용 가짜 GPS: 오늘 남은 장소를 차례로 지나감 (장소마다 4번 찍어서 도착 판정)
-  async function startDemo() {
-    const route = await makeDemoRoute()
-    if (!route.length) return
-    let step = 0
-    await moveTo(route[0].lat, route[0].lng, 10, true)
-    demoTimer = setInterval(async () => {
-      step = Math.min(step + 1, route.length - 1)
-      await moveTo(route[step].lat, route[step].lng, 10, true)
-      if (step === route.length - 1) clearInterval(demoTimer)
-    }, DEMO_STEP_MS)
-  }
-
-  // 시연 경로: 첫 장소 좌표로 상황을 한 번 받아서, 오늘 칸 좌표 사이를 몇 걸음으로 나눔
-  async function makeDemoRoute() {
-    const route = []
-    try {
-      const first = await getLiveStatus(tripId.value, 37.5665, 126.978) // 서울시청 (아무 곳이나 한 번)
-      const stops = first.stops.filter((stop) => stop.lat != null && stop.reach !== 'done')
-      for (let i = 0; i < stops.length; i++) {
-        for (let k = 0; k < DEMO_STAY_POINTS; k++) {
-          route.push({ lat: stops[i].lat, lng: stops[i].lng })
-        }
-        const next = stops[i + 1]
-        if (!next) break
-        for (let k = 1; k < DEMO_STEPS_PER_STOP; k++) {
-          const rate = k / DEMO_STEPS_PER_STOP
-          route.push({ lat: stops[i].lat + (next.lat - stops[i].lat) * rate, lng: stops[i].lng + (next.lng - stops[i].lng) * rate })
-        }
-      }
-    } catch (e) {
-      error.value = e.message
-    }
-    return route
-  }
-
   // GPS 다시 시도
   function retryGps() {
     stop()
@@ -171,22 +124,5 @@ export function useLiveTrip() {
     statusTimer = setInterval(refresh, STATUS_INTERVAL_MS)
   }
 
-  // 시연 장면 (개발자 모드, 11/06): 진짜 GPS를 멈추고 그 자리로 옮김. isArrive면 도착 판정에 필요한 점을 다 찍음
-  async function placeAt(lat, lng, isArrive = false) {
-    if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId)
-    watchId = null
-    clearInterval(demoTimer)
-    if (isArrive) {
-      for (let i = 0; i < DEMO_STAY_POINTS - 1; i++) await sendTrack(tripId.value, lat, lng, 10)
-    }
-    await moveTo(lat, lng, 10, true)
-  }
-
-  // 지도 위 내 위치만 옮김 (장소 사이를 걸어가는 모습, 저장 안 함)
-  function showAt(lat, lng) {
-    position.value = { lat, lng }
-    store.position = position.value
-  }
-
-  return { tripId, status, trip, position, error, phase, gpsError, start, stop, refresh, retryGps, placeAt, showAt }
+  return { tripId, status, trip, position, error, phase, gpsError, start, stop, refresh, retryGps }
 }

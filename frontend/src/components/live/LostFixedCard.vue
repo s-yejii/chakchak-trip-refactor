@@ -4,8 +4,6 @@
 // 11/16 ③ 요청: "13:05 도착 (35분 늦음)" 한 줄 + [가게에 전화하기] (늦어도 받아 주는지 물어보기)
 import { onMounted, ref } from 'vue'
 import { getPlaceDetail } from '@/api/trips'
-import { devMode } from '@/utils/devMode'
-import { showToast } from '@/utils/toast'
 
 const props = defineProps({
   name: { type: String, required: true },           // 놓친 가게 이름
@@ -24,10 +22,6 @@ onMounted(async () => {
   const place = await getPlaceDetail(props.placeId).catch(() => null)
   tel.value = place && place.tel ? place.tel : ''
 })
-// 시연 계정은 실제로 걸지 않고 번호만 보여 줌 (발표장에서 진짜 가게에 전화가 가지 않게, QuickAltCard와 같음)
-function callDemo() {
-  showToast(props.name + ' · ' + tel.value + ' 전화 연결')
-}
 </script>
 
 <template>
@@ -41,8 +35,7 @@ function callDemo() {
       <div class="lost__buttons">
         <!-- 맨 위: 먼저 가게에 전화해 보고, 안 되면 아래 [비슷한 근처 가게 찾기] (11/16 ③) -->
         <template v-if="tel">
-          <button v-if="devMode.isOn" type="button" class="btn btn--secondary btn--lg btn--block" @click="callDemo"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</button>
-          <a v-else :href="'tel:' + tel" class="btn btn--secondary btn--lg btn--block"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</a>
+          <a :href="'tel:' + tel" class="btn btn--secondary btn--lg btn--block"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</a>
         </template>
         <button v-if="canFindSimilar" type="button" class="btn btn--primary btn--lg btn--block" @click="emit('similar')">비슷한 근처 가게 찾기</button>
         <button type="button" class="btn btn--lg btn--block" :class="canFindSimilar ? 'btn--secondary' : 'btn--primary'" :disabled="isSkipping" @click="emit('skip')">빼고 다음 장소로</button>

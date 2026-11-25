@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 
 import com.tripbiseo.common.external.Route;
 import com.tripbiseo.common.external.RouteClient;
-import com.tripbiseo.common.util.DemoClock;
 import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.live.dto.Alternative;
 import com.tripbiseo.live.dto.LinkFitRequest;
@@ -60,7 +58,7 @@ class LinkSwapChoicesTest {
 
     @AfterEach
     void tearDown() {
-        DemoClock.clear();
+        Geo.clearFixedNowForTest();
     }
 
     private Stop stop(Long id, String name, String category, double lat, double lng, String time, int stay) {
@@ -79,10 +77,10 @@ class LinkSwapChoicesTest {
         return stop;
     }
 
-    /** 시연 시계로 "지금"을 오늘 hour:minute에 맞추고, 그 칸에 도착해 있게 함 */
+    /** "지금"을 오늘 hour:minute에 맞추고, 그 칸에 도착해 있게 함 */
     private void arriveAt(int hour, int minute, Stop current) {
         ZonedDateTime target = LocalDate.now(Geo.KST).atTime(hour, minute).atZone(Geo.KST);
-        DemoClock.set(Duration.between(ZonedDateTime.now(Geo.KST), target).getSeconds());
+        Geo.setFixedNowForTest(target);
         current.setArrivedAt(Geo.now().toLocalDate() + "T" + current.getTime() + ":00");
     }
 

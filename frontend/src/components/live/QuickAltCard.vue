@@ -4,7 +4,6 @@ import { toDuration } from '@/utils/time'
 // 아래 세 탭(시간 줄이기·한 곳 빼기·장소 바꾸기)은 사용자가 직접 고르는 것, 이 카드는 서버가 계산을 끝낸 대안을 한 번에 적용하는 것
 import { computed, onMounted, ref, watch } from 'vue'
 import { getPlaceDetail } from '@/api/trips'
-import { devMode } from '@/utils/devMode'
 import { useRouter } from 'vue-router'
 import { useReplanStore } from '@/stores/replan'
 import { showToast } from '@/utils/toast'
@@ -45,11 +44,6 @@ onMounted(async () => {
   const place = await getPlaceDetail(stop.placeId).catch(() => null)
   tel.value = place && place.tel ? place.tel : ''
 })
-// 시연 계정은 실제로 걸지 않고 번호만 보여 줌 (발표장에서 진짜 가게에 전화가 가지 않게)
-function callDemo() {
-  showToast(fixedStop.value.name + ' · ' + tel.value + ' 전화 연결')
-}
-
 async function applyQuick(option) {
   if (isApplying.value) return
   isApplying.value = true
@@ -78,8 +72,7 @@ async function applyQuick(option) {
   <section v-if="fixedStop && !isStation && tel" class="card card--pad qalt" aria-label="가게에 알리기">
     <b class="t-strong">{{ fixedStop.name }}에 늦는다고 알리기</b>
     <span class="t-cap">예약 시간보다 조금 늦어도 괜찮은지 가게에 물어봐요 · {{ tel }}</span>
-    <button v-if="devMode.isOn" type="button" class="btn btn--secondary btn--block" @click="callDemo"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</button>
-    <a v-else :href="'tel:' + tel" class="btn btn--secondary btn--block"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</a>
+    <a :href="'tel:' + tel" class="btn btn--secondary btn--block"><i class="ic ic--s i-phone" aria-hidden="true"></i>가게에 전화하기</a>
   </section>
   <p v-if="isStation && isAllLate" class="qalt-note">다음 열차로 바꾸기는 코레일톡 앱에서 할 수 있어요</p>
 </template>

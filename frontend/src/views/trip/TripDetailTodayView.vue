@@ -3,10 +3,7 @@
 // 주소의 ?id= 여행, 없으면 진행 중·오늘 여행을 서버에서 읽어요. 둘 다 없으면 안내.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { setDevClock } from '@/api/dev'
 import { addDays, daysBetween, todayText } from '@/utils/dates'
-import { devMode, syncClock } from '@/utils/devMode'
-import { toMinutes, toTime } from '@/utils/time'
 import TripPage from '@/components/trip/TripPage.vue'
 import PackList from '@/components/trip/PackList.vue'
 import PageMessage from '@/components/common/PageMessage.vue'
@@ -17,10 +14,6 @@ import { toShortDate, tripBadge } from '@/utils/tripView'
 import { useStartTrip } from '@/utils/useStartTrip'
 import StartConflictSheet from '@/components/trip/StartConflictSheet.vue'
 import ChipScroller from '@/components/common/ChipScroller.vue'
-
-const NIGHT_END = '04:00' // 이 시각 전 칸은 그날 밤 늦게 간 곳
-// 정렬용 글자: 새벽 칸은 앞에 '1'을 붙여 그날 맨 뒤로 (11/12 ② 찬기, 자정 넘는 일정)
-const nightLast = (time) => (time < NIGHT_END ? '1' : '0') + time
 
 const route = useRoute()
 const store = useTripStore()
@@ -39,7 +32,7 @@ const dayList = computed(() => {
   return list
 })
 
-// 처음 볼 날: 주소의 ?day(여행 중 화면 "2일차 일정 보기"), 없으면 오늘이 이 여행의 며칠째인지 (시연 계정은 시연 시계 날짜)
+// 처음 볼 날: 주소의 ?day(여행 중 화면 "2일차 일정 보기"), 없으면 오늘이 이 여행의 며칠째인지
 //   시작 전이면 1일차, 끝난 뒤면 마지막 날. 그날 칸이 하나도 없으면 1일차
 function findStartDay(trip) {
   const fromUrl = Number(route.query.day)
@@ -71,20 +64,9 @@ async function pickDay(d) {
   await loadDay(d)
 }
 
-
-// 여행 이어가기: 여행 중 화면으로. 시연 계정이 다음 날 일정을 보고 누르면 그날 아침으로 시계를 옮겨 그날을 시작 (11/08 주형)
-const MORNING_BEFORE_MIN = 60 // 그날 첫 장소 몇 분 전으로 (숙소에서 일어난 때)
+// 여행 이어가기: 여행 중 화면으로
 const router = useRouter()
-async function continueTrip() {
-  const pickedDay = day.value // 지금 칩으로 고른 날 (11/15: 예전엔 주소의 ?day)
-  if (devMode.isOn && pickedDay > 1 && saved.value) {
-    const date = addDays(saved.value.startDate, pickedDay - 1)
-    const first = saved.value.stops.filter((stop) => (stop.day || 1) === pickedDay && stop.state !== 'skipped').sort((a, b) => nightLast(a.time).localeCompare(nightLast(b.time)))[0]
-    if (first && todayText() < date) {
-      const status = await setDevClock(date, toTime(toMinutes(first.time) - MORNING_BEFORE_MIN)).catch(() => null)
-      if (status) syncClock(status)
-    }
-  }
+function continueTrip() {
   router.push('/live')
 }
 </script>

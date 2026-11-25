@@ -8,7 +8,7 @@
 tripbiseo/
 ├─ db/        PostgreSQL 스크립트 (번호 순서대로 실행)
 ├─ docker/    도커 DB 이미지(PostGIS + pgvector)와 처음 실행할 SQL 순서
-├─ docs/      API.md(API 기준) · DB.md(테이블 기준) · ROLES.md(담당별 할 일) · DECISIONS.md · DEMO.md
+├─ docs/      API.md(API 기준) · DB.md(테이블 기준) · ROLES.md(담당별 할 일) · DECISIONS.md
 ├─ backend/   Spring Boot (Java 17)
 │  └─ src/main/java/com/tripbiseo/
 │     ├─ member/  ① 회원·홈·알림      ─┐
@@ -47,7 +47,6 @@ docker compose up -d db
 | `03` ~ `10b`, `21` ~ `24` | 장소·리뷰·관광 데이터와 정리 (큰 파일이 있어 몇 분 걸림) |
 | `11_member.sql` ~ `20_review_rag.sql` | 담당별 테이블 |
 | `90_test_data.sql` | 테스트 계정 + 샘플 여행 |
-| `95`, `96` | 시연용 데이터·계정 |
 | `91_drop_old.sql` | 예전 DB의 안 쓰는 테이블 정리 (자동 실행에서 빠짐) |
 
 리뷰 임베딩(`docker/db-init/emb.sql`)은 크기가 커서 저장소에 없습니다. 팀 카톡으로 받아 같은 위치에 두고 DB를 처음 켜면 같이 들어갑니다.
@@ -85,7 +84,7 @@ npm install
 npm run dev
 ```
 
-### 전부 도커로 켜기 (시연 PC·서버)
+### 전부 도커로 켜기 (발표 PC·서버)
 
 ```
 cp .env.example .env

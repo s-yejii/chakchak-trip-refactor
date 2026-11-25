@@ -36,7 +36,7 @@ public class HangangBusServiceImpl implements HangangBusService {
 
     private final HangangBusMapper hangangBusMapper;
     private final RouteClient routeClient;               // 공통 길찾기 (그대로 씀)
-    private final LiveWeatherChecker liveWeatherChecker; // ④ 오늘 비 시작 시각 (시연 비 포함, 읽기만)
+    private final LiveWeatherChecker liveWeatherChecker; // ④ 오늘 비 시작 시각 (읽기만)
 
     @Override
     public HangangBusOption getOption(double fromLat, double fromLng, double toLat, double toLng, String arriveBy, String now) {

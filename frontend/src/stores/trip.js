@@ -17,7 +17,7 @@ import { ref } from 'vue'
 import { getTripList } from '@/api/trips'
 import { todayText } from '@/utils/dates'
 
-// 오늘 (개발자 모드면 시연 시계의 날짜, 11/09: 시연 계정은 발표일 11/10이 기본으로 잡히게)
+// 오늘 날짜
 function today() {
   return todayText()
 }

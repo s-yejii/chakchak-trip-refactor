@@ -22,7 +22,7 @@ import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.plan.dto.HangangBusTime;
 
 // 한강버스 추천 규칙 (11/16). 시간표는 ① 상재 db/24_hangang_bus.sql을 그대로 읽어서 써요 (DB 없이)
-// 시연 값: 명동 숙소 12:40 출발 → 옥수 선착장 13:03 도착(대중교통 23분) → 13:13 배 → 잠실 14:03 → 버스 25분 → 14:28 스시이세이
+// 예시 값: 명동 숙소 12:40 출발 → 옥수 선착장 13:03 도착(대중교통 23분) → 13:13 배 → 잠실 14:03 → 버스 25분 → 14:28 스시이세이
 class HangangBusPickerTest {
 
     private static final int NOW = Geo.toMinutes("12:40");
@@ -58,7 +58,7 @@ class HangangBusPickerTest {
     }
 
     @Test
-    void 시연_15시_예약이면_옥수_13시13분_배() {
+    void 오후_3시_예약이면_옥수_13시13분_배() {
         HangangBusPicker.Choice choice = HangangBusPicker.pick(times, READY_AT, AFTER_ALIGHT, Geo.toMinutes("15:00"), DIRECT_ARRIVE, null);
         assertNotNull(choice);
         assertEquals("13:13", Geo.toHhmm(choice.board.getTimeMin()));

@@ -3,7 +3,6 @@
 // 여행 목록은 앱과 같은 API(② GET /api/trips)라서 앱에서 마친 여행이 그대로 보여요
 import { computed, onMounted, ref } from 'vue'
 import { get } from '@/api/http'
-import { withoutPractice } from '@/utils/practice'
 import { loadJournal } from '@/utils/webJournal'
 import WebHeader from '@/components/after/web/WebHeader.vue'
 
@@ -15,8 +14,7 @@ const errorMessage = ref('')
 onMounted(async () => {
   document.title = '지난 여행 · 착착트립 웹'
   try {
-    const list = await get('/trips')
-    trips.value = withoutPractice(list)
+    trips.value = await get('/trips')
     loadFirstPhotos()
   } catch (e) {
     if (e.status !== 401) errorMessage.value = '여행 목록을 불러오지 못했어요 (' + e.message + ')' // 401이면 머리줄이 로그인으로 보냄
