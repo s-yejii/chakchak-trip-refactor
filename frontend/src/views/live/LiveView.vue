@@ -63,7 +63,7 @@ const info = ref(null) // 정보창을 연 다녀온 곳 { id, x, y }
 const segCard = ref(null) // 이동 칩을 누른 카드
 // 위쪽 배너는 한 장만 (11/08 주형: 알림이 겹쳐서 뭐가 뭔지 모르겠음). 저절로 사라지지 않고, 발표자가 위로 밀거나 눌러야 닫힘
 //   (11/08 주형: "알림은 내가 눌러서 끄기 전에는 없애지 마") · 새 알림이 오면 이전 것과 바꿔치기
-// 자동 일정 조정 안내 (서버가 늦게 떠난 걸 보고 뒤 일정을 밀거나 줄였을 때): 위쪽 배너 한 장 (닫을 때까지)
+// 늦게 떠남 안내 (서버가 늦게 떠난 걸 보고 다음 칸 도착이 늦어진다고 알릴 때): 위쪽 배너 한 장 (닫을 때까지)
 watch(() => (status.value && status.value.adjust ? status.value.adjust.key : null), (key) => {
   if (!key) return
   const adjust = status.value.adjust

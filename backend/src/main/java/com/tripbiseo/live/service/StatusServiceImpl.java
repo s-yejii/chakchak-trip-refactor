@@ -47,7 +47,7 @@ public class StatusServiceImpl implements StatusService {
     private static final int LATE_STEP_MIN = 10;        // late- 알림과 같은 간격: 10분 더 늦어질 때마다만 가장 빠른 방법을 다시 계산
     private static final String CLOSE_WORD = "에 영업이 끝나요"; // ② OpeningHours가 도착 때 닫혀 있으면 붙이는 끝말 ("22:00에 영업이 끝나요")
 
-    private final AutoAdjuster autoAdjuster; // 최근 자동 일정 조정 안내 (③ 11/08)
+    private final LateLeaveNotifier lateLeaveNotifier; // 최근 늦게 떠남 안내 (④ 도우미)
     private final LiveTripReader liveTripReader;         // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
     private final PlaceService placeService;             // 장소 영업 정보 (②)
     private final RouteClient routeClient;               // 이동 시간 (후보 비교는 isPrecise=false)
@@ -102,7 +102,7 @@ public class StatusServiceImpl implements StatusService {
         response.setLeave(leave);
         LiveAlert alert = liveAlertMaker.makeAlert(context, leave); // 알람 만들기
         response.setAlert(alert);
-        response.setAdjust(autoAdjuster.getRecent(tripId));
+        response.setAdjust(lateLeaveNotifier.getRecent(tripId));
         sendAlertNotice(memberId, tripId, alert);
 
         // 7단계: 다시 짜는 게 좋은지 (알림과 같은 기준이라 LiveAlertMaker가 판단)

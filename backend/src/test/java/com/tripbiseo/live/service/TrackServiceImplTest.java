@@ -49,8 +49,8 @@ class TrackServiceImplTest {
         trackMapper = mock(TrackMapper.class);
         tripService = mock(TripService.class);
         LiveTripReader liveTripReader = mock(LiveTripReader.class);
-        AutoAdjuster autoAdjuster = mock(AutoAdjuster.class); // 늦게 떠났을 때 자동 조정 (③ 11/08 추가)
-        trackService = new TrackServiceImpl(trackMapper, tripService, liveTripReader, autoAdjuster);
+        LateLeaveNotifier lateLeaveNotifier = mock(LateLeaveNotifier.class); // 늦게 떠났을 때 안내
+        trackService = new TrackServiceImpl(trackMapper, tripService, liveTripReader, lateLeaveNotifier);
 
         trip = new Trip();
         trip.setId(TRIP_ID);
