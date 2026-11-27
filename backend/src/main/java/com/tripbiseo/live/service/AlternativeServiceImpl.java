@@ -68,7 +68,6 @@ public class AlternativeServiceImpl implements AlternativeService {
     private final AlternativeCalculator alternativeCalculator; // 바뀐 칸 목록으로 몇 시 도착·여유 계산 (④ 도우미)
     private final NotificationService notificationService;     // 적용했다는 알림 남기기 (①)
     private final LiveWeatherChecker liveWeatherChecker;       // 오늘 비 시작 시각 (④ 도우미, 11/06)
-    private final TransferFinder transferFinder;               // 고정 일정까지 더 빨리 가는 방법 (④ 도우미, 11/06)
 
     /** 대안 A·B·C */
     // 규칙 대안만 만들어요. 비 올 때 실내로 바꾸는 대안은 만들지 않음 (11/02 결정: 비는 알림만)
@@ -185,18 +184,15 @@ public class AlternativeServiceImpl implements AlternativeService {
         double lng = request.getLng();
         List<Alternative> alternatives = new ArrayList<>();
         if (Boolean.TRUE.equals(remainingStops.get(0).getFixed())) {
-            // 바로 다음이 예약(회식·KTX)이면 그 사이에 줄이거나 뺄 곳이 없어서 "빨리 가는 방법"만 (11/08: 뒤에 장소가 더 있어도)
-            return makeGoNowAlternatives(trip, current, remainingStops, lat, lng);
+            // 바로 다음이 예약(회식·KTX)이면 그 사이에 줄이거나 뺄 곳이 없어서 "지하철로 바로 가기"만 (11/08: 뒤에 장소가 더 있어도)
+            alternatives.add(makeGoNowAlternative(trip, current, remainingStops, lat, lng));
+            return alternatives;
         }
         Alternative rainAlternative = makeRainAlternative(trip, current, remainingStops, lat, lng);
         if (rainAlternative != null) {
             alternatives.add(rainAlternative); // 비 소식이 있으면 맨 앞에 (11/06)
         }
         alternatives.add(makeTrimAlternative(trip, current, remainingStops, lat, lng));
-        Alternative transferAlternative = makeTransferAlternative(trip, current, remainingStops, lat, lng);
-        if (transferAlternative != null) {
-            alternatives.add(transferAlternative); // 고정 일정에 늦을 때 갈아타기 (11/06)
-        }
 
         Stop dropStop = findDropStop(remainingStops);
         if (dropStop == null) {
@@ -254,72 +250,24 @@ public class AlternativeServiceImpl implements AlternativeService {
     }
 
     /**
-     * 갈아타기 (돌발 ③, 11/06): 가는 곳·머묾은 그대로, 고정 일정(KTX)으로 가는 마지막 구간만 더 빠른 방법으로.
-     * 그대로 가면 늦을 때만 만들고, 실제 길찾기로 "지하철로 ○○역까지 → 택시"나 "택시로 바로"가 더 빠를 때만. 아니면 null
+     * 바로 다음이 예약(예: 서울역 KTX)일 때: 지하철(대중교통)로 지금 바로 가기 (11/08).
+     * 첫 구간은 실제 길찾기 값, 예약을 빼는 대안은 만들지 않음
      */
-    private Alternative makeTransferAlternative(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {
-        Alternative alternative = alternativeCalculator.calculate(trip, current, alternativeCalculator.copyStops(remainingStops), lat, lng);
-        int fixedIndex = findFirstFixedIndex(remainingStops);
-        if (fixedIndex < 0 || alternative.getSlackMin() >= 0) {
-            return null; // 고정 일정이 없거나 안 늦음
-        }
-        // 마지막 구간의 출발점·출발 시각: 앞 칸이 있으면 그 칸을 떠날 때, 없으면 지금 위치에서 지금
-        double fromLat = lat;
-        double fromLng = lng;
-        int leaveAt = Geo.nowMinutes();
-        if (fixedIndex > 0) {
-            AltStop before = alternative.getStops().get(fixedIndex - 1);
-            fromLat = before.getLat();
-            fromLng = before.getLng();
-            leaveAt = Geo.toMinutes(before.getEta()) + (before.getStay() == null ? 0 : before.getStay());
-        }
-        Stop fixedStop = remainingStops.get(fixedIndex);
-        TransferFinder.Option option = transferFinder.findFaster(fromLat, fromLng, fixedStop.getLat(), fixedStop.getLng());
-        if (option == null) {
-            return null;
-        }
-        int arrive = leaveAt + option.getMinutes();
-        AltStop fixedAltStop = alternative.getStops().get(fixedIndex);
-        fixedAltStop.setMoveMin(option.getMinutes());
-        fixedAltStop.setChange(option.getText());
-        alternative.setFinalArrive(Geo.toHhmm(arrive));
-        alternative.setSlackMin(Geo.toMinutes(fixedStop.getTime()) - arrive);
-        alternative.setChanges(1);
-        alternative.setShortName("갈아타기");
-        alternative.setTitle(option.getTitle());
-        alternative.setReason(fixedStop.getName() + "까지 대중교통 " + Geo.toDuration(option.getTransitMinutes()) + " 대신 " + option.getText() + "로 가요.");
-        return alternative;
-    }
-
-    /**
-     * 남은 곳이 예약(예: 서울역 KTX) 하나뿐일 때: 지금 바로 가는 방법 두 가지 (11/08).
-     * A 지하철(대중교통)로 바로 / B 택시로 바로. 둘 다 실제 길찾기 값, 예약을 빼는 대안은 만들지 않음
-     */
-    private List<Alternative> makeGoNowAlternatives(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {
-        List<Alternative> alternatives = new ArrayList<>();
-        Stop fixedStop = remainingStops.get(0);
-        alternatives.add(makeGoNowAlternative(trip, current, remainingStops, lat, lng, "transit", "지하철로 바로 가기",
-                fixedStop.getName() + "까지 지하철로 지금 바로 가요. 퇴근길엔 막히지 않아요."));
-        alternatives.add(makeGoNowAlternative(trip, current, remainingStops, lat, lng, "taxi", "택시로 바로 가기",
-                fixedStop.getName() + "까지 택시로 바로 가요. 퇴근길이라 막힐 수 있어요."));
-        return alternatives;
-    }
-
-    private Alternative makeGoNowAlternative(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng,
-                                             String mode, String title, String reason) {
+    private Alternative makeGoNowAlternative(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {
+        String title = "지하철로 바로 가기";
         List<Stop> stops = alternativeCalculator.copyStops(remainingStops);
-        stops.get(0).setMode(mode);
+        stops.get(0).setMode("transit");
         // 첫 구간(지금 → 서울역)은 진짜 길찾기 값으로: 여행 중 화면·적용 뒤 화면과 같은 숫자가 나오게 (11/08)
         Alternative alternative = alternativeCalculator.calculate(trip, current, stops, lat, lng, 1);
         alternative.setChanges(1);
-        alternative.setShortName("transit".equals(mode) ? "지하철" : "택시");
+        alternative.setShortName("지하철");
         markFixedStopChange(alternative, title); // 적용할 때 이 이름을 보고 고정 일정의 이동 수단을 바꿈 (updateChosenStop)
         alternative.setTitle(title);
-        alternative.setReason(reason);
+        alternative.setReason(remainingStops.get(0).getName() + "까지 지하철로 지금 바로 가요.");
         return alternative;
     }
 
-    /** 대안의 첫 고정 일정 칸에 "택시로 바로 가기" 같은 바뀐 점을 적어 둠 */
+    /** 대안의 첫 고정 일정 칸에 "지하철로 바로 가기" 같은 바뀐 점을 적어 둠 */
     private void markFixedStopChange(Alternative alternative, String change) {
         for (AltStop stop : alternative.getStops()) {
             if (Boolean.TRUE.equals(stop.getFixed())) {
@@ -327,16 +275,6 @@ public class AlternativeServiceImpl implements AlternativeService {
                 return;
             }
         }
-    }
-
-    /** 남은 칸 중 첫 고정 일정의 위치 (없으면 -1) */
-    private int findFirstFixedIndex(List<Stop> stops) {
-        for (int i = 0; i < stops.size(); i++) {
-            if (Boolean.TRUE.equals(stops.get(i).getFixed())) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     /**
@@ -672,10 +610,6 @@ public class AlternativeServiceImpl implements AlternativeService {
 
         // 3. 계산 + 영업 정보 + 바뀐 곳 표시
         Alternative alternative = alternativeCalculator.calculate(trip, current, chosenStops, request.getLat(), request.getLng(), PREVIEW_PRECISE_COUNT);
-        if (CafeStay.fitNewCafe(chosenStops, liveStopFinder.findFixedStop(chosenStops, null), alternative.getSlackMin())) {
-            // 11/17: 새로 넣는 카페는 다음 예약 5분 전 도착에 맞춰 머묾 → 미리보기에 "N분 늦어요"가 안 뜨게 ([일정에 넣기]와 같은 계산)
-            alternative = alternativeCalculator.calculate(trip, current, chosenStops, request.getLat(), request.getLng(), PREVIEW_PRECISE_COUNT);
-        }
         fillOpenInfo(alternative);
         alternative.setChanges(markPreviewChanges(alternative, remainingStops, chosenStops));
         alternative.setShortName("직접 고르기");
@@ -849,14 +783,10 @@ public class AlternativeServiceImpl implements AlternativeService {
         update.setStay(afterStay);
         update.setMode(original.getMode()); // ②의 updateStop은 mode·memo를 보낸 값으로 덮어써서, 원래 값을 그대로 보냄
         update.setMemo(original.getMemo());
-        if (isFixed && chosen.getChange() != null && chosen.getChange().contains("택시")) {
-            update.setMemo(trimMemo(chosen.getChange())); // 갈아타기·택시로 바로 가기: 메모로 남기고 택시로 (11/06)
-            update.setMode("taxi");
-            noteMap.put(original.getId(), chosen.getChange()); // 바뀐 일정 화면에 "택시로 바로 가기"
-        } else if (isFixed && chosen.getChange() != null && chosen.getChange().contains("지하철로 바로")) {
-            update.setMemo(trimMemo(chosen.getChange())); // 지하철로 바로 가기 (11/08)
+        if (isFixed && chosen.getChange() != null && chosen.getChange().contains("지하철로 바로")) {
+            update.setMemo(trimMemo(chosen.getChange())); // 지하철로 바로 가기: 메모로 남기고 대중교통으로 (11/08)
             update.setMode("transit");
-            noteMap.put(original.getId(), chosen.getChange());
+            noteMap.put(original.getId(), chosen.getChange()); // 바뀐 일정 화면에 "지하철로 바로 가기"
         }
         tripService.updateStop(memberId, tripId, original.getId(), update);
 
