@@ -105,9 +105,6 @@ export const insertPlace = (tripId, placeId, lat, lng, replaceStopId, afterStopI
 export const skipStop = (tripId, stopId, lat, lng) => post(`/trips/${tripId}/live/skip`, { stopId, lat, lng })
 export const getAlternatives = (tripId, lat, lng, reason = 'delay', request = null) => post(`/trips/${tripId}/live/alternatives`, { lat, lng, reason, request })
 export const applyAlternative = (tripId, key, stops, lat, lng) => post(`/trips/${tripId}/live/apply`, { key, stops, lat, lng })
-// 링크로 찾은 장소들(장소 카드)을 남은 일정에 넣어 보기 → { fits, fixedName, message, best, alternatives } (저장 안 함)
-export const fitLinkPlaces = (tripId, places, lat, lng) =>
-  post(`/trips/${tripId}/live/link-fit`, { lat, lng, places: places.map((place) => ({ placeId: place.id, name: place.name, category: place.category, address: place.address, lat: place.lat, lng: place.lng })) })
 export const previewPlan =(tripId, stops, lat, lng) => post(`/trips/${tripId}/live/preview`, { stops, lat, lng })
 export const getSwapCandidates = (tripId, stopId, lat, lng) => get(`/trips/${tripId}/live/swap-candidates?stopId=${stopId}&lat=${lat}&lng=${lng}`)
 

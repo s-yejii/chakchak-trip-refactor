@@ -127,7 +127,6 @@
 | `POST /api/trips/{id}/live/recommend` | 반경 안 평점 상위 3곳 추천 | live/LiveView (AI 채팅 AskPanel) | 있음 |
 | `POST /api/trips/{id}/live/insert` | 추천 장소를 다음 일정으로 넣기 (`replaceStopId`면 그 칸 자리에) | live/LiveView (AI 채팅 AskPanel, 놓친 예약 비슷한 가게 SimilarSearch) | 있음 |
 | `POST /api/trips/{id}/live/skip` | 못 가게 된 일정 빼고 다음 장소로 (11/12) | live/LiveView (놓침 카드) | 있음 |
-| `POST /api/trips/{id}/live/link-fit` | 링크로 찾은 장소를 남은 일정에 넣어 보기 (저장 안 함) | live/LiveView (LinkAddSheet), live/LinkFitView | 있음 |
 | `POST /api/trips/{id}/live/alternatives` | 대안 A·B·C 만들기 | live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView | 있음 |
 | `POST /api/trips/{id}/live/apply` | 고른 대안을 일정에 반영 | live/AltTrimView, live/AltDropView, live/AltSwapView → live/AppliedView | 있음 |
 | `POST /api/trips/{id}/live/preview` | 직접 고친 남은 일정 계산 (저장 안 함) | live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView | 있음 |
@@ -1349,25 +1348,6 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 **응답** `{ "trip": Trip, "message": "스시OO을(를) 빼고 남은 일정을 다시 계산했어요." }`
 
 **오류** 공통 오류 · 400 "바꿀 일정을 찾을 수 없어요." (`stopId`가 남은 칸이 아님)
-
-### `POST /api/trips/{id}/live/link-fit`
-여행 중 인스타 링크로 찾은 장소들을 남은 일정에 넣어 봐요. 한 곳씩 칸 사이마다 넣어 보고 방해가 가장 적은 자리를 골라요. **저장하지 않아요** — 고른 일정은 `/live/apply`로 저장해요. Gemini는 쓰지 않아요. · 로그인 필요 · 화면: live/LiveView (LinkAddSheet), live/LinkFitView · 11/04 추가
-
-**요청** `lat`, `lng`(지금 위치, 필수), `places`(필수, 1~5곳): `[{ placeId, name, category, address, lat, lng }]`. `name`·`lat`·`lng` 필수. 이미 남은 일정에 있는 곳은 빼고 넣어요
-
-**계산** (11/18) 원래 있던 칸은 일찍 도착하면 계획 시각까지 기다렸다 시작해요(`eta`도 계획 시각). 그래서 새 장소를 넣어도 원래 칸 사이 빈 시간이 남고 뒤 칸 시각이 당겨지지 않아요. 늦게 도착하면 도착하자마자 시작해서 뒤로 밀려요. 새로 넣는 칸은 도착하자마자 시작, 고정 일정은 늘 계획 시각. 머무는 시간은 그대로. (`/live/alternatives`·`/live/preview`는 전처럼 도착하자마자 시작)
-
-**응답**
-
-| 필드 | 설명 |
-|---|---|
-| fits | `true`면 다른 칸을 안 바꾸고 넣어도 돼요: 고정 일정에 안 늦고, 문 닫은 곳이 안 늘고, 고정 일정이 없으면 30분 넘게 안 밀림 |
-| fixedName | 첫 고정 일정 이름, 없으면 `null` |
-| message | 한 줄 안내. 겹칠 때 "○○과(와) 겹쳐요", 바꿀 식당이 2곳 이상이면 "식당 2곳과 겹쳐요" (11/18) |
-| best | 방해가 가장 적은 자리에 넣은 일정 (`/live/alternatives`의 대안 하나와 같은 모양) |
-| alternatives | 늦어지거나 남은 일정에 같은 종류(식당·카페)가 있을 때 고를 방법. 맨 앞이 추천(`recommended`). 바꾸기 · 둘 다 가되 시간 줄이기 · 한 곳 빼기 · 그대로 넣기. 고를 게 없으면 `[]`. `key`는 `"A"`~`"G"`<br>**바꾸기** (11/18, 늦어져도 같음): 식당 한 곳을 넣으면 바꿀 수 있는(고정·꼭 갈 곳이 아닌) 남은 식당마다 하나씩, 시간 순 (예: [A식당 → 새 식당] [B식당 → 새 식당], 4개까지). 카페 한 곳이면 남은 칸 중 시간 순 첫 번째 카페와 하나. 여러 곳을 넣으면 새 장소마다 같은 종류 칸 하나씩 묶어 하나 (그냥 넣어도 되면 시간 순 첫 번째, 늦어지면 도착 시각이 가장 가까운 칸). 줄이기·빼기는 맨 앞 [바꾸기]의 칸 기준 |
-
-**오류** 공통 오류 · 400 "넣을 장소를 골라 주세요." · 400 "한 번에 5곳까지 넣을 수 있어요." · 400 "넣을 장소의 위치를 알 수 없어요." · 400 "이미 남은 일정에 있어요."
 
 ### `POST /api/trips/{id}/live/alternatives`
 대안 A·B·C를 만들어요. · 로그인 필요 · 화면: live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView

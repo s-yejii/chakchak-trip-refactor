@@ -74,7 +74,6 @@ const routes = [
   { path: '/live/alt/trim', component: () => import('@/views/live/AltTrimView.vue'), meta: { parent: '/live/alt', owner: 4, title: 'S16-a2 시간 줄이기 슬라이더', overlay: true } },
   { path: '/live/alt/drop', component: () => import('@/views/live/AltDropView.vue'), meta: { parent: '/live/delay', owner: 4, title: 'S16-b 대안 · 한 곳 빼기' } },
   { path: '/live/alt/swap', component: () => import('@/views/live/AltSwapView.vue'), meta: { parent: '/live/delay', owner: 4, title: 'S16-c 장소 바꾸기 (지연·비 공용)' } },
-  { path: '/live/link-fit', component: () => import('@/views/live/LinkFitView.vue'), meta: { parent: '/live', owner: 3, title: 'S16-d 링크로 넣기 · 방법 고르기' } },
   { path: '/live/applied', component: () => import('@/views/live/AppliedView.vue'), meta: { parent: '/live', owner: 4, title: 'S17 바뀐 일정' } },
 
   // ⑤ 길 안내·결제 메모·회고·앨범·카드 등록

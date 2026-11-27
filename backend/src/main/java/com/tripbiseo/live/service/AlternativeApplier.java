@@ -68,7 +68,7 @@ public class AlternativeApplier {
         return response;
     }
 
-    /** 대안을 적용했다는 알림 (적용할 때마다 하나씩 쌓임) */
+    /** 대안을 적용했다는 알림 */
     private void sendApplyNotice(long memberId, long tripId, ApplyResponse response) {
         Notification notice = new Notification();
         notice.setMemberId(memberId);
@@ -103,7 +103,7 @@ public class AlternativeApplier {
         return keptIds;
     }
 
-    /** 고른 대안의 새 장소를 오늘 일정에 추가 (②의 createStop). 좌표가 없으면 건너뜀 (API.md) */
+    /** 고른 대안의 새 장소를 오늘 일정에 추가. 좌표가 없으면 건너뜀 (API.md) */
     private void addNewStop(long memberId, long tripId, Trip trip, AltStop chosen) {
         if (chosen.getLat() == null || chosen.getLng() == null) {
             return;
