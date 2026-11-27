@@ -33,7 +33,6 @@ import lombok.RequiredArgsConstructor;
 public class AlternativeApplier {
 
     private static final int LEAVE_ALERT_BEFORE_MIN = 10; // 출발 이만큼 전부터 알림
-    private static final int MEMO_MAX_LENGTH = 200;       // trip_stop.memo 저장 규칙
 
     private final TripService tripService;                     // 오늘 칸 읽기·고치기 (②)
     private final LiveTripReader liveTripReader;               // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
@@ -122,21 +121,11 @@ public class AlternativeApplier {
         update.setStay(afterStay);
         update.setMode(original.getMode()); // ②의 updateStop은 mode·memo를 보낸 값으로 덮어써서, 원래 값을 그대로 보냄
         update.setMemo(original.getMemo());
-        if (isFixed && chosen.getChange() != null && chosen.getChange().contains("지하철로 바로")) {
-            update.setMemo(trimMemo(chosen.getChange())); // 지하철로 바로 가기: 메모로 남기고 대중교통으로 (11/08)
-            update.setMode("transit");
-            noteMap.put(original.getId(), chosen.getChange()); // 바뀐 일정 화면에 "지하철로 바로 가기"
-        }
         tripService.updateStop(memberId, tripId, original.getId(), update);
 
         if (beforeStay != afterStay) {
             noteMap.put(original.getId(), Geo.toDuration(beforeStay) + " → " + Geo.toDuration(afterStay));
         }
-    }
-
-    /** 메모는 200자까지 (trip_stop.memo) */
-    private String trimMemo(String text) {
-        return text.length() > MEMO_MAX_LENGTH ? text.substring(0, MEMO_MAX_LENGTH) : text;
     }
 
     /** 대안에 없는 남은 칸을 한 번에 skipped로 (②의 skipStops) */

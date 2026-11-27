@@ -49,18 +49,15 @@ public class AlternativeServiceImpl implements AlternativeService {
     private static final int PREVIEW_PRECISE_COUNT = 3;       // 직접 고친 일정: 여행 중 화면(StatusServiceImpl)과 같게 앞 3구간은 진짜 길찾기
     private static final int SWAP_RADIUS_M = 1500;  // C 장소 바꾸기: 뺄 곳에서 이 반경(m) 안에서 찾음
     private static final String[] ALTERNATIVE_KEYS = {"A", "B", "C"}; // 대안 이름표 (만들어진 순서대로)
-    private static final String RAIN_SHORT_NAME = "비 피하기"; // 비 오기 전에 야외 먼저 (11/06)
 
     private final PlaceService placeService;                   // 근처 장소·영업 정보 (②)
     private final LiveStopFinder liveStopFinder;               // 오늘 칸·지금 칸·남은 칸 고르기 (④ 도우미)
     private final LiveTripReader liveTripReader;               // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
     private final AlternativeCalculator alternativeCalculator; // 바뀐 칸 목록으로 몇 시 도착·여유 계산 (④ 도우미)
     private final AlternativeApplier alternativeApplier;       // 고른 대안 저장하기 (④ 도우미)
-    private final LiveWeatherChecker liveWeatherChecker;       // 오늘 비 시작 시각 (④ 도우미, 11/06)
 
     /** 대안 A·B·C */
-    // 규칙 대안만 만들어요. 비 올 때 실내로 바꾸는 대안은 만들지 않음 (11/02 결정: 비는 알림만)
-    // 11/06: 대신 "비 오기 전에 야외 먼저"(순서만 바꿈)는 만들어요 (돌발 ②, 김주형 요청)
+    // 규칙 대안만 만들어요. 비는 알림만 (11/02 결정)
     // TODO: ④ (여유) Gemini 대안 — aiService.askJson으로 규칙 대안을 다듬기. 좌표는 프롬프트에 넣지 않기
     @Override
     public AlternativesResponse makeAlternatives(long memberId, long tripId, AlternativesRequest request) {
@@ -133,14 +130,9 @@ public class AlternativeServiceImpl implements AlternativeService {
     /** 추천 대안 하나: 안 늦고 닫힌 곳 없는 대안 중 바뀐 칸이 가장 적은 것. 없으면 여유가 가장 많은 것 */
     private void chooseRecommended(List<Alternative> alternatives) {
         // 1번째: 좋은 대안(안 늦음 + 닫힌 곳 없음) 중 바뀐 칸이 가장 적은 것. 같으면 먼저 나온 것
-        //        단, 비 피하기(맨 앞)가 좋은 대안이면 그걸 추천 (비 소식 때문에 다시 짜는 거라서, 11/06)
         Alternative best = null;
         for (Alternative alternative : alternatives) {
             boolean isGood = alternative.getSlackMin() >= 0 && alternative.getClosedCount() == 0;
-            if (isGood && RAIN_SHORT_NAME.equals(alternative.getShortName())) {
-                best = alternative;
-                break;
-            }
             if (isGood && (best == null || alternative.getChanges() < best.getChanges())) {
                 best = alternative;
             }
@@ -172,16 +164,10 @@ public class AlternativeServiceImpl implements AlternativeService {
         double lat = request.getLat();
         double lng = request.getLng();
         List<Alternative> alternatives = new ArrayList<>();
+        alternatives.add(makeTrimAlternative(trip, current, remainingStops, lat, lng)); // A는 항상 (화면이 A의 칸 목록으로 "그대로 가면"을 계산)
         if (Boolean.TRUE.equals(remainingStops.get(0).getFixed())) {
-            // 바로 다음이 예약(회식·KTX)이면 그 사이에 줄이거나 뺄 곳이 없어서 "지하철로 바로 가기"만 (11/08: 뒤에 장소가 더 있어도)
-            alternatives.add(makeGoNowAlternative(trip, current, remainingStops, lat, lng));
-            return alternatives;
+            return alternatives; // 바로 다음이 예약(회식·KTX)이면 그 사이에 줄이거나 뺄 곳이 없음 (뒤에 장소가 더 있어도)
         }
-        Alternative rainAlternative = makeRainAlternative(trip, current, remainingStops, lat, lng);
-        if (rainAlternative != null) {
-            alternatives.add(rainAlternative); // 비 소식이 있으면 맨 앞에 (11/06)
-        }
-        alternatives.add(makeTrimAlternative(trip, current, remainingStops, lat, lng));
 
         Stop dropStop = findDropStop(remainingStops);
         if (dropStop == null) {
@@ -193,7 +179,7 @@ public class AlternativeServiceImpl implements AlternativeService {
         }
         Alternative swapAlternative = makeSwapAlternative(trip, current, remainingStops, lat, lng, dropStop);
         if (swapAlternative != null && alternatives.size() < ALTERNATIVE_KEYS.length) {
-            alternatives.add(swapAlternative); // 대안은 3개까지 (비 피하기가 있으면 장소 바꾸기는 빠짐)
+            alternatives.add(swapAlternative); // 대안은 3개까지
         }
         return alternatives;
     }
@@ -225,77 +211,6 @@ public class AlternativeServiceImpl implements AlternativeService {
         alternative.setTitle("머무는 시간 줄이기");
         alternative.setReason("가는 곳은 그대로, 머무는 시간만 줄여요.");
         return alternative;
-    }
-
-    /**
-     * 바로 다음이 예약(예: 서울역 KTX)일 때: 지하철(대중교통)로 지금 바로 가기 (11/08).
-     * 첫 구간은 실제 길찾기 값, 예약을 빼는 대안은 만들지 않음
-     */
-    private Alternative makeGoNowAlternative(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {
-        String title = "지하철로 바로 가기";
-        List<Stop> stops = alternativeCalculator.copyStops(remainingStops);
-        stops.get(0).setMode("transit");
-        // 첫 구간(지금 → 서울역)은 진짜 길찾기 값으로: 여행 중 화면·적용 뒤 화면과 같은 숫자가 나오게 (11/08)
-        Alternative alternative = alternativeCalculator.calculate(trip, current, stops, lat, lng, 1);
-        alternative.setChanges(1);
-        alternative.setShortName("지하철");
-        markFixedStopChange(alternative, title); // 적용할 때 이 이름을 보고 고정 일정의 이동 수단을 바꿈 (updateChosenStop)
-        alternative.setTitle(title);
-        alternative.setReason(remainingStops.get(0).getName() + "까지 지하철로 지금 바로 가요.");
-        return alternative;
-    }
-
-    /** 대안의 첫 고정 일정 칸에 "지하철로 바로 가기" 같은 바뀐 점을 적어 둠 */
-    private void markFixedStopChange(Alternative alternative, String change) {
-        for (AltStop stop : alternative.getStops()) {
-            if (Boolean.TRUE.equals(stop.getFixed())) {
-                stop.setChange(change);
-                return;
-            }
-        }
-    }
-
-    /**
-     * 비 피하기 (돌발 ②, 11/06): 오늘 비가 오면, 비 시작 뒤까지 있을 야외 칸을 남은 일정 맨 앞으로 옮김.
-     * 가는 곳·머무는 시간은 그대로, 순서만 바꿈. 고정 일정은 옮기지 않음. 비 소식이나 옮길 칸이 없으면 null
-     */
-    private Alternative makeRainAlternative(Trip trip, Stop current, List<Stop> remainingStops, double lat, double lng) {
-        Integer rainStart = liveWeatherChecker.findRainStart(lat, lng);
-        if (rainStart == null) {
-            return null;
-        }
-        List<Stop> outdoorStops = new ArrayList<>();
-        List<Stop> otherStops = new ArrayList<>();
-        for (Stop stop : remainingStops) {
-            if (isWetStop(stop, rainStart)) {
-                outdoorStops.add(stop);
-            } else {
-                otherStops.add(stop);
-            }
-        }
-        if (outdoorStops.isEmpty() || remainingStops.get(0) == outdoorStops.get(0)) {
-            return null; // 옮길 야외 칸이 없거나, 이미 맨 앞
-        }
-        List<Stop> reordered = new ArrayList<>(outdoorStops);
-        reordered.addAll(otherStops);
-        Alternative alternative = alternativeCalculator.calculate(trip, current, alternativeCalculator.copyStops(reordered), lat, lng);
-        for (int i = 0; i < outdoorStops.size(); i++) {
-            alternative.getStops().get(i).setChange("비 오기 전에 먼저");
-        }
-        String names = outdoorStops.get(0).getName() + (outdoorStops.size() > 1 ? " 외 " + (outdoorStops.size() - 1) + "곳" : "");
-        alternative.setChanges(outdoorStops.size());
-        alternative.setShortName(RAIN_SHORT_NAME);
-        alternative.setTitle(names + " 먼저 가기");
-        alternative.setReason(Geo.toHhmm(rainStart) + "부터 비 소식이 있어서, 야외인 " + names + "을(를) 비 오기 전에 먼저 들러요.");
-        return alternative;
-    }
-
-    /** 비를 맞을 칸인지: 고정 일정이 아니고, 실내가 아니고, 계획대로면 비 시작 뒤에도 거기 있음 */
-    private boolean isWetStop(Stop stop, int rainStart) {
-        if (Boolean.TRUE.equals(stop.getFixed()) || placeService.isIndoor(stop.getCategory()) || stop.getTime() == null) {
-            return false;
-        }
-        return Geo.toMinutes(stop.getTime()) + liveStopFinder.getStay(stop) > rainStart;
     }
 
     /** B 한 곳 빼기: dropStop을 빼고 나머지는 계획대로. 빼면 남는 곳이 없으면 null */

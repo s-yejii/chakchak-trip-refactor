@@ -100,8 +100,7 @@ export const askAssist = (tripId, message, lat, lng, prev) =>
 export const askRecommend = (tripId, lat, lng, radius, category, similarTo, to = null) =>
   post(`/trips/${tripId}/live/recommend`, { lat, lng, radius, category, similarTo, onRoute: !!to, toLat: to ? to.lat : null, toLng: to ? to.lng : null })
 // afterStopId: 이 남은 칸 바로 뒤에 넣기 (11/13, 없으면 바로 다음)
-// reservedTime "15:00": 예약했으면 그 시각 고정 일정으로 (선택, 11/16 ③)
-export const insertPlace = (tripId, placeId, lat, lng, replaceStopId, afterStopId, reservedTime) => post(`/trips/${tripId}/live/insert`, { placeId, lat, lng, replaceStopId, afterStopId, reservedTime })
+export const insertPlace = (tripId, placeId, lat, lng, replaceStopId, afterStopId) => post(`/trips/${tripId}/live/insert`, { placeId, lat, lng, replaceStopId, afterStopId })
 export const skipStop = (tripId, stopId, lat, lng) => post(`/trips/${tripId}/live/skip`, { stopId, lat, lng })
 export const getAlternatives = (tripId, lat, lng, reason = 'delay', request = null) => post(`/trips/${tripId}/live/alternatives`, { lat, lng, reason, request })
 export const applyAlternative = (tripId, key, stops, lat, lng) => post(`/trips/${tripId}/live/apply`, { key, stops, lat, lng })

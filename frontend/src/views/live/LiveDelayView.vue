@@ -75,8 +75,7 @@ const TIGHT_SLACK_MIN = 5
 const isTight = computed(() => !replan.lateMin && replan.base && replan.base.slackMin <= TIGHT_SLACK_MIN)
 
 const optionCount = computed(() => (replan.options ? replan.options.alternatives.length : 0))
-// 예약 늦음 빠른 대안(지하철로 바로 가기)이 있으면 ③ 빠른 대안 화면으로, 아니면 ④ 대안 고르기 그대로 (11/09)
-const altLink = computed(() => (replan.findOption('지하철') ? '/live/quick' : '/live/alt'))
+const altLink = '/live/alt' // 대안 고르기
 
 function goAnyway() {
   // 11/12: 늦은 걸 알고 "그냥 갈게요" → 이 예약 지연 알림은 더 안 띄움. 빠듯할 때 "조금만 더 있을게요"는 예전처럼 10분 더 늦으면 다시

@@ -97,7 +97,7 @@ const banner = computed(() => {
 const isShared = ref(false)
 const shareMessage = computed(() => {
   const fixed = after.value && after.value.fixed
-  const method = (replan.plan && replan.plan.title) || '' // 고른 대안 이름 (예: 지하철로 바로 가기)
+  const method = (replan.plan && replan.plan.title) || '' // 고른 대안 이름 (예: 머무는 시간 줄이기)
   const arrive = fixed ? `${fixed.name} ${fixed.eta} 도착` : banner.value.title
   const current = rows.value.find((row) => row.isCurrent) || rows.value[0]
   return {

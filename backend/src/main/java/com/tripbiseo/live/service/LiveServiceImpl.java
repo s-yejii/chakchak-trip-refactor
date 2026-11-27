@@ -49,7 +49,6 @@ public class LiveServiceImpl implements LiveService {
     private static final int RECOMMEND_COUNT = 3;
     private static final int PRIOR_REVIEW_COUNT = 100;    // 보정 평점: 리뷰 100개 몫의 평균 평점을 섞음
     private static final double PRIOR_RATING = 4.6;       // 보정 평점: 섞는 평균 평점
-    private static final String HHMM = "([01]\\d|2[0-3]):[0-5]\\d"; // 예약 시각 15:00 (11/16 ③)
     private static final int CAFE_STAY_MIN = 30; // 일정에 넣기: 카페·디저트·베이커리 30분, 아니면 60분 (API.md)
     private static final int OTHER_STAY_MIN = 60;
     private static final double WALK_METERS_PER_MIN = 75; // 도착 예상: 걸어서 분당 75m, 길 돌아감 1.3배
@@ -57,9 +56,6 @@ public class LiveServiceImpl implements LiveService {
     private static final String FOOD_WORDS = ".*(식당|맛집|음식|밥|한식|중식|일식|양식|고기|분식).*";
     private static final String NOT_FOOD_WORDS = ".*(카페|디저트|베이커리|숙박|관광|문화|공원|쇼핑).*";
     private static final String DRINK_WORDS = ".*(주점|이자카야|호프|맥주|와인|포차|칵테일).*";
-    // 비슷한 가게: 네이버 업종 이름이 달라도 같은 일식으로 봄 (스시도 "일식당" ↔ 스시이세이 "초밥,롤", 11/16 ③ 요청)
-    private static final Set<String> JAPANESE_TYPES = Set.of("일식", "일식당", "초밥", "롤", "스시", "오마카세");
-    private static final String JAPANESE_GROUP = "일식";
 
     private final TripService tripService;
     private final PlaceService placeService;
@@ -123,15 +119,12 @@ public class LiveServiceImpl implements LiveService {
             stay = getMissedStay(trip, missed, stay);
         }
         sortByRating(candidates);
-        if (missed != null) {
-            moveSameBrandFirst(candidates, missed);
-        }
         return pickOpenPlaces(candidates, stay, RECOMMEND_COUNT);
     }
 
     /**
      * 추천 장소를 바로 다음 일정으로. 새 칸을 맨 앞에 둔 "대안"을 계산해서 대안 적용(applyAlternative)으로 저장해요.
-     * 고정 일정에 늦으면 고정 일정 바로 앞 칸 머무는 시간을 최대 절반까지 줄임 (API.md)
+     * 고정 일정에 늦으면 저장 뒤 여행 중 화면의 늦음 알림·대안이 맡아요
      * replaceStopId가 있으면 맨 앞 대신 그 칸 자리에 넣고, 그 칸은 skipped (놓친 예약 바꾸기, 11/12)
      * afterStopId가 있으면 그 칸 다음에 넣음 (사용자가 넣을 자리를 고름, 11/13)
      */
@@ -154,19 +147,14 @@ public class LiveServiceImpl implements LiveService {
             after = findRemainingStop(todayStops, current, request.getAfterStopId(), "넣을 자리를 찾을 수 없어요."); // 남은 칸이 아니면 400
         }
         Stop newStop = toNewStop(place, liveStopFinder.getToday(trip));
-        setReservedTime(newStop, request.getReservedTime()); // 예약했으면 고정 일정으로 (11/16)
         List<Stop> plan = makeInsertPlan(todayStops, current, newStop, request.getReplaceStopId(), request.getAfterStopId());
         plan = alternativeCalculator.copyStops(plan); // 원본을 고치지 않게 복사본으로 계산
         Alternative result = alternativeCalculator.calculate(trip, current, plan, request.getLat(), request.getLng());
-        String shortened = shortenBeforeFixed(plan, result);
-        if (shortened != null) {
-            result = alternativeCalculator.calculate(trip, current, plan, request.getLat(), request.getLng());
-        }
         alternativeService.applyAlternative(memberId, tripId, toApplyRequest(result, request.getLat(), request.getLng(), "insert"));
 
         InsertResponse response = new InsertResponse();
         response.setTrip(tripService.getTrip(memberId, tripId));
-        response.setMessage(getInsertMessage(place, after, plan, result, shortened));
+        response.setMessage(getInsertMessage(place, after, plan, result));
         return response;
     }
 
@@ -335,38 +323,6 @@ public class LiveServiceImpl implements LiveService {
         return stop;
     }
 
-    /** 예약 시각을 받았으면 새 칸을 고정 일정 + 그 시각으로 (예: 놓친 예약 대신 전화로 15:00에 잡은 가게). 형식이 틀리면 400 */
-    static void setReservedTime(Stop newStop, String reservedTime) {
-        if (reservedTime == null || reservedTime.isBlank()) {
-            return; // 예약 안 함: 지금처럼 고정 아닌 칸
-        }
-        if (!reservedTime.matches(HHMM)) {
-            throw fail(400, "예약 시각은 15:00처럼 보내 주세요.");
-        }
-        newStop.setFixed(true);
-        newStop.setTime(reservedTime);
-    }
-
-    /** 고정 일정에 늦으면 그 바로 앞 칸(고정 아님)의 머묾을 최대 절반까지 줄임. 줄였으면 그 칸 이름, 아니면 null */
-    private String shortenBeforeFixed(List<Stop> plan, Alternative result) {
-        Stop fixedStop = liveStopFinder.findFixedStop(plan, null);
-        if (fixedStop == null || result.getSlackMin() >= 0) {
-            return null;
-        }
-        int fixedIndex = plan.indexOf(fixedStop);
-        if (fixedIndex < 1 || Boolean.TRUE.equals(plan.get(fixedIndex - 1).getFixed())) {
-            return null;
-        }
-        Stop before = plan.get(fixedIndex - 1);
-        int stay = liveStopFinder.getStay(before);
-        int cut = Math.min(-result.getSlackMin(), stay / 2);
-        if (cut <= 0) {
-            return null;
-        }
-        before.setStay(stay - cut);
-        return before.getName();
-    }
-
     private ApplyRequest toApplyRequest(Alternative result, Double lat, Double lng, String key) {
         ApplyRequest apply = new ApplyRequest();
         apply.setKey(key);
@@ -438,7 +394,7 @@ public class LiveServiceImpl implements LiveService {
         return similar;
     }
 
-    /** biz_type("일식,초밥")을 낱말 묶음으로. 같은 종류의 다른 이름은 한 이름으로 (일식당·초밥·롤 → 일식) */
+    /** biz_type("일식,초밥")을 낱말 묶음으로 */
     private Set<String> splitTypes(String bizType) {
         Set<String> types = new HashSet<>();
         if (bizType == null) {
@@ -449,7 +405,7 @@ public class LiveServiceImpl implements LiveService {
                 continue;
             }
             String type = word.trim();
-            types.add(JAPANESE_TYPES.contains(type) ? JAPANESE_GROUP : type);
+            types.add(type);
         }
         return types;
     }
@@ -464,35 +420,6 @@ public class LiveServiceImpl implements LiveService {
         return false;
     }
 
-    /** 같은 브랜드 다른 지점을 맨 앞으로 ("스시하루 강남점" → "스시하루"). 나머지 순서는 그대로 */
-    private void moveSameBrandFirst(List<Place> places, Place missed) {
-        String brand = brandOf(missed.getName());
-        if (brand == null) {
-            return;
-        }
-        List<Place> sameBrand = new ArrayList<>();
-        List<Place> others = new ArrayList<>();
-        for (Place place : places) {
-            if (brand.equals(brandOf(place.getName()))) {
-                sameBrand.add(place);
-            } else {
-                others.add(place);
-            }
-        }
-        places.clear();
-        places.addAll(sameBrand);
-        places.addAll(others);
-    }
-
-    /** 이름 끝 "○○점"을 뗀 브랜드 이름. 띄어쓰기가 없거나 "점"으로 안 끝나면 null (브랜드로 안 봄) */
-    private String brandOf(String name) {
-        int space = name == null ? -1 : name.lastIndexOf(' ');
-        if (space < 0 || !name.endsWith("점")) {
-            return null;
-        }
-        return name.substring(0, space);
-    }
-
     /** 놓친 칸에서 머물려던 시간 (일정에서 못 찾으면 기본값) */
     private int getMissedStay(Trip trip, Place missed, int defaultStay) {
         for (Stop stop : trip.getStops()) {
@@ -503,13 +430,10 @@ public class LiveServiceImpl implements LiveService {
         return defaultStay;
     }
 
-    /** "카페OO을(를) 다음 일정으로 넣었어요. (청계천 시간을 줄여) 세종문화회관에는 12분 여유가 있어요." */
-    private String getInsertMessage(Place place, Stop after, List<Stop> plan, Alternative result, String shortened) {
+    /** "카페OO을(를) 다음 일정으로 넣었어요. 세종문화회관에는 12분 여유가 있어요." */
+    private String getInsertMessage(Place place, Stop after, List<Stop> plan, Alternative result) {
         String where = after == null ? "다음 일정으로" : after.getName() + " 다음에";
         String message = place.getName() + "을(를) " + where + " 넣었어요. ";
-        if (shortened != null) {
-            message += shortened + " 시간을 줄여 ";
-        }
         Stop fixedStop = liveStopFinder.findFixedStop(plan, null);
         if (fixedStop == null) {
             return message + "이후 일정 시각을 다시 계산했어요.";
