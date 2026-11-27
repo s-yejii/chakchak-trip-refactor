@@ -61,7 +61,7 @@ public class StatusServiceImpl implements StatusService {
     /** 지금 상황 다시 계산 */
     @Override
     public StatusResponse getStatus(long memberId, long tripId, LocationRequest request) {
-        // 1단계: now, currentStopId, stops[] / 2단계: eta, next / 3단계: fixed, reach, hint, area
+        // 1단계: now, currentStopId, stops[] / 2단계: eta, next / 3단계: fixed, reach, area
         // 4단계: leave, alert / 5단계: 영업 정보 / 6단계: weather / 7단계: replan
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng()); // 공통 오류 검사
         double lat = request.getLat();
@@ -89,7 +89,6 @@ public class StatusServiceImpl implements StatusService {
         }
         response.setNext(getNextRoute(trip, nextStop, lat, lng));
         response.setFixed(toFixedStatus(fixedStop, etaMap, slack));
-        response.setHint(getHint(todayStops, fixedStop, slack, reachMap));
         response.setArea(getArea(fixedStop, nextStop, slack, etaMap, lat, lng));
 
         // 알림은 LiveAlertMaker, 날씨는 LiveWeatherChecker가 (계산 결과를 context 하나로 넘김)
@@ -221,32 +220,6 @@ public class StatusServiceImpl implements StatusService {
         fixed.setEta(Geo.toHhmm(etaMap.get(fixedStop.getId())));
         fixed.setSlackMin(slack);
         return fixed;
-    }
-
-    /** 고정 일정에 늦을 때만 조언 한 줄 (그대로 갈 수 있는 곳 / 시간만 줄이면 되는 곳) */
-    private String getHint(List<Stop> todayStops, Stop fixedStop, Integer slack, Map<Long, String> reachMap) {
-        if (slack == null || slack >= 0) {
-            return null;
-        }
-        String okName = null;
-        String tightName = null;
-        for (Stop stop : todayStops) {
-            String reach = reachMap.get(stop.getId());
-            if (okName == null && "ok".equals(reach)) {
-                okName = stop.getName();
-            }
-            if (tightName == null && "tight".equals(reach)) {
-                tightName = stop.getName();
-            }
-        }
-        if (tightName != null) {
-            String okPart = okName == null ? "" : okName + "은(는) 그대로 갈 수 있어요! ";
-            return okPart + tightName + " 시간만 줄이면 " + fixedStop.getName() + "에 맞출 수 있어요.";
-        }
-        if (okName != null) {
-            return okName + "은(는) 그대로 갈 수 있어요. 한 곳을 빼면 " + fixedStop.getName() + "에 맞출 수 있어요.";
-        }
-        return null;
     }
 
     /** '지금 갈 수 있는 구역' 기준: 고정 일정(없으면 다음 일정)까지 여유. 남은 일정이 없으면 null */

@@ -13,7 +13,6 @@ public class StatusResponse {
     private LiveAlert alert;       // null 가능
     private LeaveInfo leave;       // 출발 ±10분 안일 때만, 아니면 null
     private FixedStatus fixed;     // null 가능
-    private String hint;           // 고정 일정에 늦을 때 조언 한 줄, null 가능
     private boolean replan;        // 다시 짜는 게 좋은가
     private AreaInfo area;         // 남은 일정이 없으면 null
     private WeatherInfo weather;   // 예보가 없거나 실패하면 null
