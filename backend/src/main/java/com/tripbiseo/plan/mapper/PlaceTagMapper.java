@@ -1,14 +1,14 @@
-package com.tripbiseo.live.mapper;
+package com.tripbiseo.plan.mapper;
 
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 
-import com.tripbiseo.live.dto.PlaceTagCount;
+import com.tripbiseo.plan.dto.PlaceTagCount;
 
 /**
- * ④ 추천용 리뷰 태그 세기. retrip_review는 공통 테이블이라 읽기(SELECT)만 해요.
- * SQL은 resources/mapper/live/PlaceTagMapper.xml
+ * ③ AI 일정 후보용 리뷰 태그 세기. retrip_review는 공통 테이블이라 읽기(SELECT)만 해요.
+ * SQL은 resources/mapper/plan/PlaceTagMapper.xml
  */
 @Mapper
 public interface PlaceTagMapper {

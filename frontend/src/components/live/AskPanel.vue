@@ -32,7 +32,7 @@ const NO_POSITION_TEXT = '내 위치를 먼저 찾아 주세요.' // 위치를 �
 const emit = defineEmits(['close', 'found', 'pick', 'choose'])
 
 const router = useRouter()
-// 말풍선 목록: { id, role: 'me' | 'ai', text, places?, band?, area?(다른 곳 기준이면 {name, lat, lng}), question?(이 결과를 찾은 질문), radiusFor?({ category, tags, question }), radiusPicked?, isTyping? }
+// 말풍선 목록: { id, role: 'me' | 'ai', text, places?, band?, area?(다른 곳 기준이면 {name, lat, lng}), question?(이 결과를 찾은 질문), radiusFor?({ category, question }), radiusPicked?, isTyping? }
 const messages = ref(loadChat(props.chatKey))
 const draft = ref('') // 입력칸 글자
 const isBusy = ref(false)
@@ -108,7 +108,7 @@ function handleAssist(res, reply, question) {
     reply.area = res.found.area || null // "강남역 근처"처럼 다른 곳 기준이면 그곳 (11/18)
   } else if (res.kind === 'ask-radius') {
     finishReply(reply, `${res.category}, 어느 범위에서 찾을까요?`)
-    reply.radiusFor = { category: res.category, tags: res.tags || [], question }
+    reply.radiusFor = { category: res.category, question }
   } else if (res.kind === 'alternatives') {
     finishReply(reply, '남은 일정을 바꾸는 방법을 보여 드릴게요.')
     router.push('/live/alt') // 일정 바꾸기는 대안 A·B·C 화면
@@ -141,9 +141,9 @@ async function pickRadius(ask, meters) {
   const reply = addMessage({ role: 'ai', text: '', isTyping: true })
   if (!isReady.value) return finishReply(reply, NO_POSITION_TEXT)
   isBusy.value = true
-  const { category, tags, question } = ask.radiusFor
+  const { category, question } = ask.radiusFor
   try {
-    const res = await api.askRecommend(props.tripId, props.position.lat, props.position.lng, meters, category, tags)
+    const res = await api.askRecommend(props.tripId, props.position.lat, props.position.lng, meters, category)
     const text = res.places.length
       ? `${distText(meters)} 안 ${category} ${res.places.length}곳이에요`
       : `${distText(meters)} 안에서는 지금 열려 있는 곳을 찾지 못했어요. 더 넓게 찾아 볼까요?`

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-  ④ 추천 이유 칩용 리뷰 태그 세기 (retrip_review 읽기만).
+  ③ AI 일정 후보용 리뷰 태그 세기 (retrip_review 읽기만).
   낱말 대신 구절로 셈: "아이"는 "아이스"에, "줄"은 "줄였어요"에 걸려서. 부정("분위기 별로")을 피하려고 긍정 구절만.
   FILTER (WHERE …): 조건에 맞는 줄만 세는 PostgreSQL 문법
 -->
-<mapper namespace="com.tripbiseo.live.mapper.PlaceTagMapper">
+<mapper namespace="com.tripbiseo.plan.mapper.PlaceTagMapper">
 
-  <select id="selectPlaceTagCountList" resultType="com.tripbiseo.live.dto.PlaceTagCount">
+  <select id="selectPlaceTagCountList" resultType="com.tripbiseo.plan.dto.PlaceTagCount">
     SELECT place_id,
            count(*) AS total,
            count(*) FILTER (WHERE content LIKE '%혼밥%' OR content LIKE '%혼자 먹%' OR content LIKE '%혼자 오%') AS solo,

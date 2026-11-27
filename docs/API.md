@@ -1271,7 +1271,7 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | kind | 같이 오는 필드 | 뜻 |
 |---|---|---|
 | `"places"` | `found` | 추천 요청 → 말을 SQL로 바꿔 바로 찾은 결과 (Text-to-SQL, 11/08). 아래 표 |
-| `"ask-radius"` | `category`(기본 "카페"), `tags`(원하는 분위기, 없으면 `[]`) | 추천 요청인데 AI로 못 찾았을 때 → 화면이 반경을 묻고 `/live/recommend`에 `category`·`tags`를 그대로 넘겨 호출 |
+| `"ask-radius"` | `category`(기본 "카페") | 추천 요청인데 AI로 못 찾았을 때 → 화면이 반경을 묻고 `/live/recommend`에 `category`를 그대로 넘겨 호출 |
 | `"alternatives"` | `data` | 일정 바꾸기 요청 → `data`는 `/live/alternatives` 응답 전체 (reason `"request"`) |
 | `"text"` | `text` | 그 밖의 질문에 대한 답 |
 
@@ -1309,7 +1309,6 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | lat, lng | number | 필수 | 지금 위치 |
 | radius | number | 필수 | 반경(m) 100~3000 |
 | category | string | | 장소 종류. 식당·맛집·밥 등이면 음식점 전체(카페·디저트 제외), 술집이면 주점·호프·이자카야 등, 그 밖은 분류에 그 말이 들어간 곳 |
-| tags | string[] | | 원하는 분위기 `혼밥` / `조용` / `분위기` / `데이트` / `가성비` / `웨이팅없음` (assist의 `tags`를 그대로). 있는 곳에 점수를 더함 |
 | similarTo | string | | 놓친 장소 id (11/12). 있으면 그 장소와 업종(`biz_type` 낱말, 예: "일식,초밥")이 하나라도 겹치는 곳만 남기고, 이미 일정에 있는 곳은 빼요. 같은 브랜드 다른 지점(이름에서 끝의 "○○점"을 뗀 이름이 같은 곳)을 맨 앞으로. 머무는 시간은 놓친 칸 그대로로 영업을 확인 |
 | onRoute | boolean | | `similarTo`·`toLat`·`toLng`와 같이 `true`면 [다음 고정 일정 가는 길] (11/17 ③, ④ 예지 OK): 놓친 가게 업종 낱말로 반경 안을 따로 찾아서(가까운 200곳 제한에 안 걸리게) 열린 곳 5곳까지. 순서: 평점 4.9 이상 + 리뷰 1000개 이상인 곳을 덜 돌아가는 순(`detour`)으로 맨 앞, 나머지는 평점 × log(리뷰 수) 큰 순. 응답 장소마다 `detour`(m). 없거나 `false`면 지금처럼 3곳 |
 | toLat · toLng | number | | `onRoute`일 때 다음 고정 일정 좌표 |
@@ -1317,13 +1316,11 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 **응답**
 ```json
 { "places": [ { "id": "…", "name": "카페OO", "category": "카페", "address": "…", "lat": 37.57, "lng": 126.98, "rating": 4.7, "reviewCount": 320,
-                "naverUrl": "…", "distance": 180, "open": true, "closeAt": "22:00", "minutesLeft": 455, "closingSoon": false,
-                "reasons": ["혼밥하기 좋아요 · 리뷰 15개 중 5개"] } ],
+                "naverUrl": "…", "distance": 180, "open": true, "closeAt": "22:00", "minutesLeft": 455, "closingSoon": false } ],
   "closedSkipped": 1 }
 ```
-`places`는 최대 3개, 점수 순 (리뷰 수로 보정한 평점 + 원하는 `tags`가 리뷰에 있으면 더함). 각 항목은 장소 카드(`distance` 항상 있음) + 영업 정보 + `reasons`(추천 이유 칩, 리뷰 근거. 없으면 `[]`). 평점 없는 곳·도착 때 닫힌 곳은 빼고, 도착 때 닫혀서 뺀 수는 `closedSkipped`.
+`places`는 최대 3개, 리뷰 수로 보정한 평점 순. 각 항목은 장소 카드(`distance` 항상 있음) + 영업 정보. 평점 없는 곳·도착 때 닫힌 곳은 빼고, 도착 때 닫혀서 뺀 수는 `closedSkipped`.
 
-> 리뷰 태그 인정: 그 장소 리뷰 중 2개 이상이면서 (3개 이상 또는 20% 이상). 원하는 `tags`가 없으면 그 장소에 있는 태그를 2개까지 보여 줘요.
 
 **오류** 400 "radius 값이 필요해요." · 공통 오류 · 400 "반경은 100m~3km예요." · 404 "장소를 찾을 수 없어요." (`similarTo`가 없는 장소)
 

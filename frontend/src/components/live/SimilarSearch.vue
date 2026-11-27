@@ -100,7 +100,7 @@ async function search(meters, center = props.position) {
   isLoading.value = true
   error.value = ''
   try {
-    const res = await askRecommend(props.tripId, center.lat, center.lng, meters, null, [], props.stop.placeId, isOnRoute.value ? props.nextFixed : null)
+    const res = await askRecommend(props.tripId, center.lat, center.lng, meters, null, props.stop.placeId, isOnRoute.value ? props.nextFixed : null)
     places.value = res.places
     closedSkipped.value = res.closedSkipped
   } catch (e) {

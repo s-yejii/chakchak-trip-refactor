@@ -24,7 +24,6 @@ import com.tripbiseo.live.dto.InsertRequest;
 import com.tripbiseo.live.dto.InsertResponse;
 import com.tripbiseo.live.dto.LocationRequest;
 import com.tripbiseo.live.dto.PlaceAskResult;
-import com.tripbiseo.live.dto.PlaceTagCount;
 import com.tripbiseo.live.dto.RecommendPlace;
 import com.tripbiseo.live.dto.RecommendRequest;
 import com.tripbiseo.live.dto.RecommendResponse;
@@ -53,6 +52,8 @@ public class LiveServiceImpl implements LiveService {
     private static final int ON_ROUTE_COUNT = 5;          // 비슷한 가게 [다음 고정 일정 가는 길]: 5곳까지 (11/17 ③, ④ 예지 OK)
     private static final double TRUSTED_RATING = 4.9;     // 가는 길: 평점 이 이상 + 리뷰 이 개수 이상이면 "검증된 가게" → 덜 돌아가는 순으로 맨 앞
     private static final int TRUSTED_REVIEWS = 1000;
+    private static final int PRIOR_REVIEW_COUNT = 100;    // 보정 평점: 리뷰 100개 몫의 평균 평점을 섞음
+    private static final double PRIOR_RATING = 4.6;       // 보정 평점: 섞는 평균 평점
     private static final String HHMM = "([01]\\d|2[0-3]):[0-5]\\d"; // 예약 시각 15:00 (11/16 ③)
     private static final int CAFE_STAY_MIN = 30; // 일정에 넣기: 카페·디저트·베이커리 30분, 아니면 60분 (API.md)
     private static final int OTHER_STAY_MIN = 60;
@@ -74,7 +75,6 @@ public class LiveServiceImpl implements LiveService {
     private final AlternativeCalculator alternativeCalculator;
     private final LiveChatClassifier liveChatClassifier;   // 말 분류 (규칙 → Gemini)
     private final LiveChatAnswerer liveChatAnswerer;       // 질문 답 (템플릿 → Gemini RAG)
-    private final PlaceTagReader placeTagReader;           // 리뷰 태그 점수·이유 칩
     private final PlaceAskService placeAskService;         // 추천 질문 → SQL로 바꿔 찾기 (Text-to-SQL, 11/08)
 
     /** 여행 중 채팅: 말 분류 → 추천이면 질문으로 바로 찾기(못 찾으면 반경 묻기), 바꾸기면 대안, 질문이면 오늘 상황으로 답 */
@@ -106,8 +106,8 @@ public class LiveServiceImpl implements LiveService {
     }
 
     /**
-     * 반경 안 추천 3곳: PostGIS 반경 검색 → 평점 없는 곳 빼기 → 점수(보정 평점 + 원하는 리뷰 태그) 순
-     * → 도착할 때 닫힌 곳 빼기(closedSkipped) → 영업 정보 + 이유 칩
+     * 반경 안 추천 3곳: PostGIS 반경 검색 → 평점 없는 곳 빼기 → 보정 평점 순
+     * → 도착할 때 닫힌 곳 빼기(closedSkipped) → 영업 정보
      */
     @Override
     public RecommendResponse recommend(long memberId, long tripId, RecommendRequest request) {
@@ -130,19 +130,17 @@ public class LiveServiceImpl implements LiveService {
             candidates = keepSimilarPlaces(candidates, missed, trip);
             stay = getMissedStay(trip, missed, stay);
         }
-        Map<String, PlaceTagCount> tagMap = placeTagReader.countTags(candidates);
-        List<String> wantedTags = request.getTags() == null ? new ArrayList<>() : request.getTags();
-        sortByScore(candidates, tagMap, wantedTags);
+        sortByRating(candidates);
         if (missed != null) {
             moveSameBrandFirst(candidates, missed);
         }
         boolean isOnRoute = missed != null && Boolean.TRUE.equals(request.getOnRoute()) && request.getToLat() != null && request.getToLng() != null;
         if (!isOnRoute) {
-            return pickOpenPlaces(candidates, tagMap, wantedTags, stay, RECOMMEND_COUNT);
+            return pickOpenPlaces(candidates, stay, RECOMMEND_COUNT);
         }
         Map<String, Integer> detours = getDetours(candidates, missed, request.getToLat(), request.getToLng());
         sortOnRoute(candidates, detours);
-        RecommendResponse response = pickOpenPlaces(candidates, tagMap, wantedTags, stay, ON_ROUTE_COUNT);
+        RecommendResponse response = pickOpenPlaces(candidates, stay, ON_ROUTE_COUNT);
         for (RecommendPlace place : response.getPlaces()) {
             place.setDetour(detours.get(place.getId()));
         }
@@ -231,7 +229,6 @@ public class LiveServiceImpl implements LiveService {
         if (found.isFallback()) {
             response.setKind("ask-radius");
             response.setCategory(intent.getCategory());
-            response.setTags(intent.getTags());
             return;
         }
         response.setKind("places");
@@ -279,13 +276,16 @@ public class LiveServiceImpl implements LiveService {
         return candidates;
     }
 
-    /** 점수 높은 순 정렬 (sort에 넘기는 규칙: 두 장소의 점수를 거꾸로 비교해서 큰 게 앞) */
-    private void sortByScore(List<Place> places, Map<String, PlaceTagCount> tagMap, List<String> wantedTags) {
-        Map<String, Double> scoreMap = new HashMap<>();
-        for (Place place : places) {
-            scoreMap.put(place.getId(), placeTagReader.getScore(place, tagMap.get(place.getId()), wantedTags));
-        }
-        places.sort((first, second) -> Double.compare(scoreMap.get(second.getId()), scoreMap.get(first.getId())));
+    /** 보정 평점 높은 순 정렬 (sort에 넘기는 규칙: 두 장소의 점수를 거꾸로 비교해서 큰 게 앞) */
+    private void sortByRating(List<Place> places) {
+        places.sort((first, second) -> Double.compare(getAdjustedRating(second), getAdjustedRating(first)));
+    }
+
+    /** 보정 평점: 리뷰가 적으면 평균(4.6) 쪽으로 당김 = (리뷰 수 × 평점 + 100 × 4.6) ÷ (리뷰 수 + 100). ② PlaceMapper SQL과 같은 식 */
+    private double getAdjustedRating(Place place) {
+        int reviewCount = place.getReviewCount() == null ? 0 : place.getReviewCount();
+        double rating = place.getRating() == null ? 0 : place.getRating();
+        return (reviewCount * rating + PRIOR_REVIEW_COUNT * PRIOR_RATING) / (reviewCount + PRIOR_REVIEW_COUNT);
     }
 
     /** 놓친 가게와 같은 업종 낱말로 반경 안을 찾기 (가는 길 모드, 11/17). 평점 없는 곳은 빼고 같은 곳은 한 번만 */
@@ -354,7 +354,7 @@ public class LiveServiceImpl implements LiveService {
     }
 
     /** 앞에서부터 보면서 도착할 때 열려 있는 곳 count개. 닫힌 곳은 세서 closedSkipped */
-    private RecommendResponse pickOpenPlaces(List<Place> places, Map<String, PlaceTagCount> tagMap, List<String> wantedTags, int stay, int count) {
+    private RecommendResponse pickOpenPlaces(List<Place> places, int stay, int count) {
         RecommendResponse response = new RecommendResponse();
         LocalDate today = Geo.now().toLocalDate();
         int closedSkipped = 0;
@@ -365,7 +365,7 @@ public class LiveServiceImpl implements LiveService {
                 closedSkipped++;
                 continue;
             }
-            response.getPlaces().add(toRecommendPlace(place, open, placeTagReader.getReasons(tagMap.get(place.getId()), wantedTags)));
+            response.getPlaces().add(toRecommendPlace(place, open));
             if (response.getPlaces().size() == count) {
                 break;
             }
@@ -374,8 +374,8 @@ public class LiveServiceImpl implements LiveService {
         return response;
     }
 
-    /** 장소 카드 + 영업 정보 + 이유 칩 */
-    private RecommendPlace toRecommendPlace(Place place, OpenInfo open, List<String> reasons) {
+    /** 장소 카드 + 영업 정보 */
+    private RecommendPlace toRecommendPlace(Place place, OpenInfo open) {
         RecommendPlace recommend = new RecommendPlace();
         recommend.setId(place.getId());
         recommend.setName(place.getName());
@@ -391,7 +391,6 @@ public class LiveServiceImpl implements LiveService {
         recommend.setCloseAt(open.getCloseAt());
         recommend.setMinutesLeft(open.getMinutesLeft());
         recommend.setClosingSoon(Boolean.TRUE.equals(open.getClosingSoon()));
-        recommend.setReasons(reasons);
         return recommend;
     }
 
