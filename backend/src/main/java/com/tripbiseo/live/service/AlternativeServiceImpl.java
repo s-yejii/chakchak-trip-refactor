@@ -3,9 +3,7 @@ package com.tripbiseo.live.service;
 import static com.tripbiseo.common.exception.ApiException.fail;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,26 +14,22 @@ import com.tripbiseo.live.dto.AltStop;
 import com.tripbiseo.live.dto.Alternative;
 import com.tripbiseo.live.dto.AlternativesRequest;
 import com.tripbiseo.live.dto.AlternativesResponse;
-import com.tripbiseo.live.dto.AppliedStop;
 import com.tripbiseo.live.dto.ApplyRequest;
 import com.tripbiseo.live.dto.ApplyResponse;
 import com.tripbiseo.live.dto.PreviewRequest;
 import com.tripbiseo.live.dto.SwapCandidate;
-import com.tripbiseo.member.dto.Notification;
-import com.tripbiseo.member.service.NotificationService;
 import com.tripbiseo.trip.dto.OpenInfo;
 import com.tripbiseo.trip.dto.Place;
 import com.tripbiseo.trip.dto.Stop;
 import com.tripbiseo.trip.dto.Trip;
 import com.tripbiseo.trip.service.PlaceService;
-import com.tripbiseo.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * ④ 대안 A·B·C 만들기·적용 (POST /live/alternatives, /live/apply). LiveServiceImpl이 너무 커져서 나눔.
  * 예전 코드: git show backend-v0:backend/src/main/java/com/tripbiseo/service/LiveService.java (alternatives/fit/chain/substitute/apply)
- * 칸 고르기는 LiveStopFinder, 몇 시 도착 계산은 AlternativeCalculator가 해요.
+ * 칸 고르기는 LiveStopFinder, 몇 시 도착 계산은 AlternativeCalculator, 고른 대안 저장은 AlternativeApplier가 해요.
  */
 @Service
 @RequiredArgsConstructor
@@ -54,19 +48,14 @@ public class AlternativeServiceImpl implements AlternativeService {
     private static final int SWAP_CANDIDATE_COUNT = 10;       // 장소 바꾸기 후보 수
     private static final int PREVIEW_PRECISE_COUNT = 3;       // 직접 고친 일정: 여행 중 화면(StatusServiceImpl)과 같게 앞 3구간은 진짜 길찾기
     private static final int SWAP_RADIUS_M = 1500;  // C 장소 바꾸기: 뺄 곳에서 이 반경(m) 안에서 찾음
-    private static final int DEFAULT_STAY_MIN = 60;   // 대안 적용: 머무는 시간이 없으면 60분 (API.md)
-    private static final int NEW_STOP_START_MIN = 30; // 대안 적용: 새 칸에 시각이 없으면 지금부터 30분 뒤
-    private static final int LEAVE_ALERT_BEFORE_MIN = 10; // 대안 적용: 출발 이만큼 전부터 알림
     private static final String[] ALTERNATIVE_KEYS = {"A", "B", "C"}; // 대안 이름표 (만들어진 순서대로)
     private static final String RAIN_SHORT_NAME = "비 피하기"; // 비 오기 전에 야외 먼저 (11/06)
-    private static final int MEMO_MAX_LENGTH = 200;          // trip_stop.memo 저장 규칙
 
-    private final TripService tripService;                     // 오늘 칸 읽기·고치기 (②)
     private final PlaceService placeService;                   // 근처 장소·영업 정보 (②)
     private final LiveStopFinder liveStopFinder;               // 오늘 칸·지금 칸·남은 칸 고르기 (④ 도우미)
     private final LiveTripReader liveTripReader;               // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
     private final AlternativeCalculator alternativeCalculator; // 바뀐 칸 목록으로 몇 시 도착·여유 계산 (④ 도우미)
-    private final NotificationService notificationService;     // 적용했다는 알림 남기기 (①)
+    private final AlternativeApplier alternativeApplier;       // 고른 대안 저장하기 (④ 도우미)
     private final LiveWeatherChecker liveWeatherChecker;       // 오늘 비 시작 시각 (④ 도우미, 11/06)
 
     /** 대안 A·B·C */
@@ -79,7 +68,7 @@ public class AlternativeServiceImpl implements AlternativeService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
         List<Stop> todayStops = liveStopFinder.getTodayStops(trip);
         Stop current = liveStopFinder.findCurrentStop(todayStops, request.getLat(), request.getLng());
-        List<Stop> remainingStops = getRemainingStops(todayStops, current);
+        List<Stop> remainingStops = liveStopFinder.getRemainingStops(todayStops, current);
         if (remainingStops.isEmpty()) {
             throw fail(400, "오늘 남은 일정이 없어요.");
         }
@@ -207,17 +196,6 @@ public class AlternativeServiceImpl implements AlternativeService {
             alternatives.add(swapAlternative); // 대안은 3개까지 (비 피하기가 있으면 장소 바꾸기는 빠짐)
         }
         return alternatives;
-    }
-
-    /** 오늘 칸 중 남은 칸만 순서대로 (지금 있는 칸·다녀온 칸·뺀 칸은 빠짐) */
-    private List<Stop> getRemainingStops(List<Stop> todayStops, Stop current) {
-        List<Stop> remainingStops = new ArrayList<>();
-        for (Stop stop : todayStops) {
-            if (liveStopFinder.isRemaining(stop, current)) {
-                remainingStops.add(stop);
-            }
-        }
-        return remainingStops;
     }
 
     // ---------------------------------------------------------------- 대안 A·B·C (3~5단계)
@@ -549,46 +527,12 @@ public class AlternativeServiceImpl implements AlternativeService {
         return changes;
     }
 
-    /** 고른 대안을 일정에 반영 */
+    /** 고른 대안을 일정에 반영 (저장은 AlternativeApplier가 함) */
     // ②의 쓰기 메서드(createStop·updateStop·skipStops)를 여러 번 부르니, 하나라도 실패하면 전부 되돌리게 @Transactional
     @Override
     @Transactional
     public ApplyResponse applyAlternative(long memberId, long tripId, ApplyRequest request) {
-        // 1. 공통 오류 검사 후 남은 일정 꺼내기 (고른 대안과 비교할 원래 일정)
-        Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
-        if (request.getStops() == null || request.getStops().isEmpty()) {
-            throw fail(400, "적용할 대안이 없어요.");
-        }
-        List<Stop> todayStops = liveStopFinder.getTodayStops(trip);
-        Stop current = liveStopFinder.findCurrentStop(todayStops, request.getLat(), request.getLng());
-        List<Stop> remainingStops = getRemainingStops(todayStops, current);
-
-        // 2. 칸마다 ②에게 부탁: 남은 칸은 수정, 새 장소는 추가, 대안에 없는 남은 칸은 빼기
-        Map<Long, String> noteMap = new HashMap<>(); // 칸 id → "60분 → 30분" (3단계 응답에 씀)
-        List<Long> keptIds = applyChosenStops(memberId, tripId, trip, request.getStops(), remainingStops, noteMap);
-        skipUnchosenStops(memberId, tripId, remainingStops, keptIds);
-
-        // 3. 바뀐 일정을 다시 읽어서 응답 만들기
-        List<Stop> updatedTodayStops = liveStopFinder.getTodayStops(tripService.getTrip(memberId, tripId));
-        ApplyResponse response = new ApplyResponse();
-        response.setKey(request.getKey());
-        response.setMessage(getApplyMessage(remainingStops));
-        response.setNextAlert(getNextAlert(updatedTodayStops));
-        response.setStops(toAppliedStops(updatedTodayStops, todayStops, current, noteMap));
-        sendApplyNotice(memberId, tripId, response);
-        return response;
-    }
-
-    /** 대안을 적용했다는 알림 (적용할 때마다 하나씩 쌓임) */
-    private void sendApplyNotice(long memberId, long tripId, ApplyResponse response) {
-        Notification notice = new Notification();
-        notice.setMemberId(memberId);
-        notice.setKind("trip");
-        notice.setLevel("ok");
-        notice.setTitle(response.getMessage());    // 예: 공연장에 늦지 않게 일정을 바꿨어요!
-        notice.setText(response.getNextAlert());   // 예: ○○에서 출발할 시각(15:52) 10분 전부터 1분마다 알려드릴게요… (없으면 null)
-        notice.setLink("/trips/today?id=" + tripId);
-        notificationService.send(notice);
+        return alternativeApplier.apply(memberId, tripId, request);
     }
 
     // ---------------------------------------------------------------- 직접 고친 일정 계산 · 바꿀 장소 후보
@@ -600,7 +544,7 @@ public class AlternativeServiceImpl implements AlternativeService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
         List<Stop> todayStops = liveStopFinder.getTodayStops(trip);
         Stop current = liveStopFinder.findCurrentStop(todayStops, request.getLat(), request.getLng());
-        List<Stop> remainingStops = getRemainingStops(todayStops, current);
+        List<Stop> remainingStops = liveStopFinder.getRemainingStops(todayStops, current);
 
         // 2. 화면이 보낸 순서대로 계산할 칸 만들기
         List<Stop> chosenStops = toChosenStops(request.getStops(), remainingStops, trip);
@@ -625,8 +569,8 @@ public class AlternativeServiceImpl implements AlternativeService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, lat, lng);
         List<Stop> todayStops = liveStopFinder.getTodayStops(trip);
         Stop current = liveStopFinder.findCurrentStop(todayStops, lat, lng);
-        List<Stop> remainingStops = getRemainingStops(todayStops, current);
-        Stop swapStop = findStopById(remainingStops, stopId);
+        List<Stop> remainingStops = liveStopFinder.getRemainingStops(todayStops, current);
+        Stop swapStop = liveStopFinder.findStopById(remainingStops, stopId);
         if (swapStop == null) {
             throw fail(404, "남은 일정에서 찾을 수 없어요.");
         }
@@ -671,9 +615,9 @@ public class AlternativeServiceImpl implements AlternativeService {
             if (requested.getLat() == null || requested.getLng() == null) {
                 return null; // 좌표 없는 새 장소는 계산할 수 없음
             }
-            return toAddedStop(requested, liveStopFinder.getToday(trip));
+            return alternativeCalculator.toAddedStop(requested, liveStopFinder.getToday(trip));
         }
-        Stop original = findStopById(remainingStops, requested.getId());
+        Stop original = liveStopFinder.findStopById(remainingStops, requested.getId());
         if (original == null) {
             return null; // 다녀온 칸·남의 칸은 무시
         }
@@ -698,7 +642,7 @@ public class AlternativeServiceImpl implements AlternativeService {
                 continue;
             }
             keptCount++;
-            int before = liveStopFinder.getStay(findStopById(remainingStops, chosen.getId()));
+            int before = liveStopFinder.getStay(liveStopFinder.findStopById(remainingStops, chosen.getId()));
             int after = liveStopFinder.getStay(chosen);
             if (before != after) {
                 altStop.setChange(Geo.toDuration(before) + " → " + Geo.toDuration(after));
@@ -739,169 +683,5 @@ public class AlternativeServiceImpl implements AlternativeService {
     /** 중요도가 "꼭"인 칸인지 */
     private boolean isMust(Stop stop) {
         return IMPORTANCE_MUST.equals(stop.getImportance());
-    }
-
-    // ---------------------------------------------------------------- 대안 적용 도우미 (4번)
-
-    /**
-     * 고른 대안의 칸마다: id가 남은 칸이면 수정(updateStop), id가 없으면 새 칸 추가(createStop).
-     * id가 있는데 남은 칸이 아니면(다녀온 칸·남의 칸) 무시. 대안에 남은 칸 id 목록을 돌려줌
-     */
-    private List<Long> applyChosenStops(long memberId, long tripId, Trip trip, List<AltStop> chosenStops,
-                                        List<Stop> remainingStops, Map<Long, String> noteMap) {
-        List<Long> keptIds = new ArrayList<>(); // 대안에 남은 칸 id (여기 없는 남은 칸은 나중에 뺌)
-        for (AltStop chosen : chosenStops) {
-            if (chosen.getId() == null) {
-                addNewStop(memberId, tripId, trip, chosen); // 새 장소 → 넣어 줘
-            } else {
-                Stop original = findStopById(remainingStops, chosen.getId());
-                if (original != null) {
-                    updateChosenStop(memberId, tripId, original, chosen, noteMap); // 원래 칸 → 바꿔 줘
-                    keptIds.add(original.getId());
-                }
-            }
-        }
-        return keptIds;
-    }
-
-    /** 고른 대안의 새 장소를 오늘 일정에 추가 (②의 createStop). 좌표가 없으면 건너뜀 (API.md) */
-    private void addNewStop(long memberId, long tripId, Trip trip, AltStop chosen) {
-        if (chosen.getLat() == null || chosen.getLng() == null) {
-            return;
-        }
-        tripService.createStop(memberId, tripId, toAddedStop(chosen, liveStopFinder.getToday(trip)));
-    }
-
-    /** 남은 칸 하나를 고른 대안대로 수정: 머묾, 시각(고정 일정은 그대로). 머묾이 바뀌면 "60분 → 30분"을 noteMap에 */
-    private void updateChosenStop(long memberId, long tripId, Stop original, AltStop chosen, Map<Long, String> noteMap) {
-        int beforeStay = liveStopFinder.getStay(original);
-        int afterStay = chosen.getStay() == null ? DEFAULT_STAY_MIN : chosen.getStay();
-        boolean isFixed = Boolean.TRUE.equals(original.getFixed());
-
-        Stop update = new Stop();
-        update.setTime(isFixed || chosen.getEta() == null ? original.getTime() : chosen.getEta());
-        update.setStay(afterStay);
-        update.setMode(original.getMode()); // ②의 updateStop은 mode·memo를 보낸 값으로 덮어써서, 원래 값을 그대로 보냄
-        update.setMemo(original.getMemo());
-        if (isFixed && chosen.getChange() != null && chosen.getChange().contains("지하철로 바로")) {
-            update.setMemo(trimMemo(chosen.getChange())); // 지하철로 바로 가기: 메모로 남기고 대중교통으로 (11/08)
-            update.setMode("transit");
-            noteMap.put(original.getId(), chosen.getChange()); // 바뀐 일정 화면에 "지하철로 바로 가기"
-        }
-        tripService.updateStop(memberId, tripId, original.getId(), update);
-
-        if (beforeStay != afterStay) {
-            noteMap.put(original.getId(), Geo.toDuration(beforeStay) + " → " + Geo.toDuration(afterStay));
-        }
-    }
-
-    /** 메모는 200자까지 (trip_stop.memo) */
-    private String trimMemo(String text) {
-        return text.length() > MEMO_MAX_LENGTH ? text.substring(0, MEMO_MAX_LENGTH) : text;
-    }
-
-    /** 대안에 없는 남은 칸을 한 번에 skipped로 (②의 skipStops) */
-    private void skipUnchosenStops(long memberId, long tripId, List<Stop> remainingStops, List<Long> keptIds) {
-        List<Long> skipIds = new ArrayList<>();
-        for (Stop stop : remainingStops) {
-            if (!keptIds.contains(stop.getId())) {
-                skipIds.add(stop.getId());
-            }
-        }
-        if (!skipIds.isEmpty()) {
-            tripService.skipStops(memberId, tripId, skipIds);
-        }
-    }
-
-    /** 칸 목록에서 id가 같은 칸 (없으면 null) */
-    private Stop findStopById(List<Stop> stops, Long id) {
-        for (Stop stop : stops) {
-            if (stop.getId().equals(id)) {
-                return stop;
-            }
-        }
-        return null;
-    }
-
-    /** 고른 대안의 새 장소 → 저장할 새 칸. 시각이 없으면 지금 + 30분, 머묾이 없으면 60분 */
-    private Stop toAddedStop(AltStop chosen, int today) {
-        Stop stop = new Stop();
-        stop.setDay(today);
-        stop.setPlaceId(chosen.getPlaceId());
-        stop.setName(chosen.getName());
-        stop.setCategory(chosen.getCategory());
-        stop.setLat(chosen.getLat());
-        stop.setLng(chosen.getLng());
-        stop.setTime(chosen.getEta() == null ? Geo.toHhmm(Geo.nowMinutes() + NEW_STOP_START_MIN) : chosen.getEta());
-        stop.setStay(chosen.getStay() == null ? DEFAULT_STAY_MIN : chosen.getStay());
-        stop.setFixed(Boolean.TRUE.equals(chosen.getFixed())); // 보통은 고정 아님. 예약 시각을 받아 넣은 칸만 고정 (11/16 ③)
-        return stop;
-    }
-
-    // ---------------------------------------------------------------- 대안 적용 응답 (4번 3단계)
-
-    /** 적용 후 안내 문구: 남은 고정 일정이 있으면 "{고정 일정}에 늦지 않게 일정을 바꿨어요!" */
-    private String getApplyMessage(List<Stop> remainingStops) {
-        Stop fixedStop = liveStopFinder.findFixedStop(remainingStops, null);
-        if (fixedStop == null) {
-            return "일정을 바꿨어요!";
-        }
-        return fixedStop.getName() + "에 늦지 않게 일정을 바꿨어요!";
-    }
-
-    /** 다음 출발 알림 안내: 아직 갈 칸(고정 일정 제외) 중 "출발 10분 전"이 아직 안 지난 첫 칸. 없으면 null */
-    private String getNextAlert(List<Stop> todayStops) {
-        int now = Geo.nowMinutes();
-        for (Stop stop : todayStops) {
-            boolean isTodoStop = liveStopFinder.isTodo(stop) && !Boolean.TRUE.equals(stop.getFixed());
-            int leaveAt = liveStopFinder.getLeaveMinutes(stop); // 도착(기록 없으면 계획 시각) + 머묾
-            if (isTodoStop && leaveAt - LEAVE_ALERT_BEFORE_MIN > now) {
-                return stop.getName() + "에서 출발할 시각(" + Geo.toHhmm(leaveAt) + ") " + LEAVE_ALERT_BEFORE_MIN
-                        + "분 전부터 1분마다 알려드릴게요. 늦게 도착하면 도착한 시각 기준으로 다시 맞춰요.";
-            }
-        }
-        return null;
-    }
-
-    /** 바뀐 오늘 칸(뺀 칸 제외)마다 표시를 붙여 화면용으로. note: "60분 → 30분"·"새로 추가" */
-    private List<AppliedStop> toAppliedStops(List<Stop> updatedTodayStops, List<Stop> beforeTodayStops, Stop current,
-                                             Map<Long, String> noteMap) {
-        List<AppliedStop> appliedStops = new ArrayList<>();
-        for (Stop stop : updatedTodayStops) {
-            if (!"skipped".equals(stop.getState())) {
-                String tag = getApplyTag(stop, beforeTodayStops, current, noteMap);
-                String note = "added".equals(tag) ? "새로 추가" : noteMap.get(stop.getId());
-                appliedStops.add(toAppliedStop(stop, tag, note));
-            }
-        }
-        return appliedStops;
-    }
-
-    /** 칸 표시: done(다녀옴·지금 있는 곳) > added(적용 전에 없던 칸) > changed(머묾이 바뀜) > kept(그대로) */
-    private String getApplyTag(Stop stop, List<Stop> beforeTodayStops, Stop current, Map<Long, String> noteMap) {
-        boolean isHere = current != null && current.getId().equals(stop.getId());
-        if (!liveStopFinder.isTodo(stop) || isHere) {
-            return "done";
-        }
-        if (findStopById(beforeTodayStops, stop.getId()) == null) {
-            return "added";
-        }
-        if (noteMap.containsKey(stop.getId())) {
-            return "changed";
-        }
-        return "kept";
-    }
-
-    /** Stop → 화면용 AppliedStop */
-    private AppliedStop toAppliedStop(Stop stop, String tag, String note) {
-        AppliedStop appliedStop = new AppliedStop();
-        appliedStop.setId(stop.getId());
-        appliedStop.setTime(stop.getTime());
-        appliedStop.setName(stop.getName());
-        appliedStop.setCategory(stop.getCategory());
-        appliedStop.setStay(stop.getStay());
-        appliedStop.setTag(tag);
-        appliedStop.setNote(note);
-        return appliedStop;
     }
 }

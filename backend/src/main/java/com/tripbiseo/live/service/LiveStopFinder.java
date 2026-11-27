@@ -80,6 +80,27 @@ public class LiveStopFinder {
         return null;
     }
 
+    /** 오늘 칸 중 남은 칸만 순서대로 (지금 있는 칸·다녀온 칸·뺀 칸은 빠짐) */
+    public List<Stop> getRemainingStops(List<Stop> todayStops, Stop current) {
+        List<Stop> remainingStops = new ArrayList<>();
+        for (Stop stop : todayStops) {
+            if (isRemaining(stop, current)) {
+                remainingStops.add(stop);
+            }
+        }
+        return remainingStops;
+    }
+
+    /** 칸 목록에서 id가 같은 칸 (없으면 null) */
+    public Stop findStopById(List<Stop> stops, Long id) {
+        for (Stop stop : stops) {
+            if (stop.getId().equals(id)) {
+                return stop;
+            }
+        }
+        return null;
+    }
+
     /** 남은 일정인지: 아직 갈 칸 + 지금 있는 칸이 아님 + 좌표 있음 (API.md "남은 일정") */
     public boolean isRemaining(Stop stop, Stop current) {
         return isTodo(stop) && stop != current && stop.getLat() != null && stop.getLng() != null;

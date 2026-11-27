@@ -23,6 +23,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AlternativeCalculator {
 
+    static final int DEFAULT_STAY_MIN = 60;   // 머무는 시간이 없으면 60분 (API.md). 대안 적용(AlternativeApplier)도 씀
+    private static final int NEW_STOP_START_MIN = 30; // 새 칸에 시각이 없으면 지금부터 30분 뒤
+
     private final RouteClient routeClient;       // 이동 시간 (후보 비교는 isPrecise=false)
     private final LiveStopFinder liveStopFinder; // 출발·시작 시각, 머무는 시간 (④ 도우미)
 
@@ -84,6 +87,21 @@ public class AlternativeCalculator {
             copies.add(copyStop(stop));
         }
         return copies;
+    }
+
+    /** 대안에 들어온 새 장소 → 새 칸. 시각이 없으면 지금 + 30분, 머묾이 없으면 60분 (미리보기·적용이 같이 씀) */
+    public Stop toAddedStop(AltStop chosen, int today) {
+        Stop stop = new Stop();
+        stop.setDay(today);
+        stop.setPlaceId(chosen.getPlaceId());
+        stop.setName(chosen.getName());
+        stop.setCategory(chosen.getCategory());
+        stop.setLat(chosen.getLat());
+        stop.setLng(chosen.getLng());
+        stop.setTime(chosen.getEta() == null ? Geo.toHhmm(Geo.nowMinutes() + NEW_STOP_START_MIN) : chosen.getEta());
+        stop.setStay(chosen.getStay() == null ? DEFAULT_STAY_MIN : chosen.getStay());
+        stop.setFixed(Boolean.TRUE.equals(chosen.getFixed())); // 보통은 고정 아님. 예약 시각을 받아 넣은 칸만 고정 (11/16 ③)
+        return stop;
     }
 
     // ---------------------------------------------------------------- 도우미
