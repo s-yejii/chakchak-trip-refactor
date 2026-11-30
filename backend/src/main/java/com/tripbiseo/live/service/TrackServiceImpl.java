@@ -23,8 +23,7 @@ import com.tripbiseo.trip.service.TripService;
 import lombok.RequiredArgsConstructor;
 
 /**
- * ④ GPS 저장·도착 판정, GPS 기록 조회·삭제.
- * 예전 코드: git show backend-v0:backend/src/main/java/com/tripbiseo/service/LiveService.java (track 메서드)
+ *  GPS 저장·도착 판정, GPS 기록 조회·삭제
  */
 @Service
 @RequiredArgsConstructor
@@ -57,7 +56,7 @@ public class TrackServiceImpl implements TrackService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
 
         // 2. 지금 점 저장
-        LocalDateTime now = Geo.now().toLocalDateTime(); // 서버 지금 시각 (11/17)
+        LocalDateTime now = Geo.now().toLocalDateTime(); // 서버 지금 시각
         trackMapper.insertTrack(tripId, request.getLat(), request.getLng(), request.getAccuracy(), now);
 
         // 3. 판정할 수 없는 점이면 여기서 끝

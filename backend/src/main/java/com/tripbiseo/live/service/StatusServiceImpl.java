@@ -135,7 +135,7 @@ public class StatusServiceImpl implements StatusService {
         return parts[0] + "-" + parts[1];
     }
 
-    /** 남은 칸마다 예상 도착 시각(자정부터 센 분). key = 칸 id. 앞 칸 출발 시각에 이동 시간을 차례로 더해 감. 구간 길은 routeMap에 담음 */
+    /** 남은 칸마다 예상 도착 시각*/
     private Map<Long, Integer> getEtaMap(Trip trip, List<Stop> todayStops, Stop current, double lat, double lng,
                                          Map<Long, Route> routeMap) {
         Map<Long, Integer> etaMap = new HashMap<>();

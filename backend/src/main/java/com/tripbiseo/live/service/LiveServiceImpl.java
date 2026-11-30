@@ -51,7 +51,7 @@ public class LiveServiceImpl implements LiveService {
     private final PlaceAskService placeAskService;         // 추천 질문 → SQL로 바꿔 찾기 (Text-to-SQL, 11/08)
     private final PlaceRecommender placeRecommender;       // 근처 가게 추천 (④ 도우미)
 
-    /** 여행 중 채팅: 말 분류 → 추천이면 질문으로 바로 찾기(못 찾으면 반경 묻기), 바꾸기면 대안, 질문이면 오늘 상황으로 답 */
+    // 여행 중 채팅
     @Override
     public AssistResponse assist(long memberId, long tripId, AssistRequest request) {
         String message = request.getMessage() == null ? "" : request.getMessage().trim();
