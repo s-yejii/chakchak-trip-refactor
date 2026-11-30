@@ -58,7 +58,6 @@ public class AlternativeServiceImpl implements AlternativeService {
 
     /** 대안 A·B·C */
     // 규칙 대안만 만들어요. 비는 알림만 (11/02 결정)
-    // TODO: ④ (여유) Gemini 대안 — aiService.askJson으로 규칙 대안을 다듬기. 좌표는 프롬프트에 넣지 않기
     @Override
     public AlternativesResponse makeAlternatives(long memberId, long tripId, AlternativesRequest request) {
         // 1. 공통 오류 검사 후 남은 일정 꺼내기
@@ -73,41 +72,15 @@ public class AlternativeServiceImpl implements AlternativeService {
         // 2. 대안 A·B·C 만들기
         List<Alternative> alternatives = removeLateAlternatives(makeRuleAlternatives(trip, current, remainingStops, request));
 
-        // 3. 마무리: 영업 정보·닫힌 곳 수 → 이름표 A·B·C → 추천 하나
-        for (Alternative alternative : alternatives) {
-            fillOpenInfo(alternative);
-        }
+        // 3. 마무리: 이름표 A·B·C
         setKeys(alternatives);
-        chooseRecommended(alternatives);
 
         AlternativesResponse response = new AlternativesResponse();
-        response.setTitle(getTitle(remainingStops));
-        response.setSubtitle("지금 위치·시각에서 다시 계산했어요");
-        response.setSource("rule");
         response.setAlternatives(alternatives);
         return response;
     }
 
     // ---------------------------------------------------------------- 마무리 (6단계)
-
-    /** 대안의 칸마다 도착 시각 기준 영업 정보(닫는 시각·닫힌 이유)를 채우고, 도착할 때 닫힌 곳 수를 셈 */
-    private void fillOpenInfo(Alternative alternative) {
-        int closedCount = 0;
-        for (AltStop altStop : alternative.getStops()) {
-            int stay = altStop.getStay() == null ? 0 : altStop.getStay();
-            OpenInfo open = findOpenInfo(altStop.getPlaceId(), Geo.toMinutes(altStop.getEta()), stay);
-            if (open == null) {
-                continue; // 영업 정보를 모름
-            }
-            altStop.setCloseAt(open.getCloseAt());
-            altStop.setClosedReason(open.getClosedReason());
-            altStop.setClosingSoon(Boolean.TRUE.equals(open.getClosingSoon()));
-            if (Boolean.FALSE.equals(open.getOpen())) {
-                closedCount++;
-            }
-        }
-        alternative.setClosedCount(closedCount);
-    }
 
     /** 그래도 늦는 대안("5분 늦음")은 빼요. 다 늦으면 덜 늦는 것을 고르게 그대로 둠 (11/08 주형: 늦는 대안은 보여 줄 이유가 없음) */
     private List<Alternative> removeLateAlternatives(List<Alternative> alternatives) {
@@ -125,38 +98,6 @@ public class AlternativeServiceImpl implements AlternativeService {
         for (int i = 0; i < alternatives.size(); i++) {
             alternatives.get(i).setKey(ALTERNATIVE_KEYS[i]);
         }
-    }
-
-    /** 추천 대안 하나: 안 늦고 닫힌 곳 없는 대안 중 바뀐 칸이 가장 적은 것. 없으면 여유가 가장 많은 것 */
-    private void chooseRecommended(List<Alternative> alternatives) {
-        // 1번째: 좋은 대안(안 늦음 + 닫힌 곳 없음) 중 바뀐 칸이 가장 적은 것. 같으면 먼저 나온 것
-        Alternative best = null;
-        for (Alternative alternative : alternatives) {
-            boolean isGood = alternative.getSlackMin() >= 0 && alternative.getClosedCount() == 0;
-            if (isGood && (best == null || alternative.getChanges() < best.getChanges())) {
-                best = alternative;
-            }
-        }
-        // 2번째: 좋은 대안이 없으면 덜 늦는 것 (여유가 가장 많은 것)
-        if (best == null) {
-            for (Alternative alternative : alternatives) {
-                if (best == null || alternative.getSlackMin() > best.getSlackMin()) {
-                    best = alternative;
-                }
-            }
-        }
-        if (best != null) { // A는 항상 만들어져서 실제로 null일 일은 없지만, 목록이 비어 있어도 터지지 않게
-            best.setRecommended(true);
-        }
-    }
-
-    /** 화면 제목: 남은 고정 일정이 있으면 "{고정 일정}에 늦지 않는 대안", 없으면 "남은 일정 대안" */
-    private String getTitle(List<Stop> remainingStops) {
-        Stop fixedStop = liveStopFinder.findFixedStop(remainingStops, null);
-        if (fixedStop == null) {
-            return "남은 일정 대안";
-        }
-        return fixedStop.getName() + "에 늦지 않는 대안";
     }
 
     /** 규칙 대안 A·B·C (만들 수 없는 대안은 빠짐). B와 C는 같은 "뺄 곳"을 씀: B는 빼고, C는 다른 곳으로 바꿈 */
@@ -203,13 +144,11 @@ public class AlternativeServiceImpl implements AlternativeService {
         }
 
         // 3. 머묾이 바뀐 칸에 "60분 → 45분" 적기
-        int changes = markStayChanges(alternative, remainingStops, trimmedStops);
+        markStayChanges(alternative, remainingStops, trimmedStops);
 
         // 4. 화면에 보일 이름 채우기
-        alternative.setChanges(changes);
         alternative.setShortName("시간 단축");
         alternative.setTitle("머무는 시간 줄이기");
-        alternative.setReason("가는 곳은 그대로, 머무는 시간만 줄여요.");
         return alternative;
     }
 
@@ -233,10 +172,8 @@ public class AlternativeServiceImpl implements AlternativeService {
         Alternative alternative = alternativeCalculator.calculate(trip, current, keptStops, lat, lng);
 
         // 4. 화면에 보일 이름 채우기
-        alternative.setChanges(1);
         alternative.setShortName("한 곳 빼기");
         alternative.setTitle(dropStop.getName() + " 빼기");
-        alternative.setReason(getDropReason(getDropRank(dropStop)));
         return alternative;
     }
 
@@ -265,10 +202,8 @@ public class AlternativeServiceImpl implements AlternativeService {
         // 4. 새 장소 칸에 "새로 추가" 적고, 화면에 보일 이름 채우기
         int index = remainingStops.indexOf(dropStop);
         alternative.getStops().get(index).setChange("새로 추가");
-        alternative.setChanges(1);
         alternative.setShortName("장소 변경");
         alternative.setTitle(dropStop.getName() + " 대신 " + newPlace.getName());
-        alternative.setReason("가까운 평점 좋은 곳(그 시간에 영업 중)으로 바꿔요.");
         return alternative;
     }
 
@@ -364,20 +299,6 @@ public class AlternativeServiceImpl implements AlternativeService {
         return DROP_RANK_NORMAL;
     }
 
-    /** 뺄 순위에 맞는 이유 한 문장 */
-    private String getDropReason(int rank) {
-        if (rank == DROP_RANK_CLOSED) {
-            return "도착하면 문을 닫은 곳을 빼요.";
-        }
-        if (rank == DROP_RANK_MISSED) {
-            return "계획 시간이 지난 곳을 빼요.";
-        }
-        if (rank == DROP_RANK_OPTIONAL) {
-            return "빼도 된다고 한 곳을 빼요.";
-        }
-        return "한 곳을 빼고 나머지는 계획대로 가요.";
-    }
-
     /** 계획 시각(이미 지났으면 지금)에 도착했을 때 문을 닫았나. 장소·영업시간을 모르면 false */
     private boolean isClosedAtArrival(Stop stop) {
         int arrive = Math.max(Geo.toMinutes(stop.getTime()), Geo.nowMinutes());
@@ -428,18 +349,15 @@ public class AlternativeServiceImpl implements AlternativeService {
         }
     }
 
-    /** 머묾이 바뀐 칸에 "60분 → 45분"을 적고, 바뀐 칸 수를 돌려줌 */
-    private int markStayChanges(Alternative alternative, List<Stop> beforeStops, List<Stop> afterStops) {
-        int changes = 0;
+    /** 머묾이 바뀐 칸에 "60분 → 45분"을 적음 */
+    private void markStayChanges(Alternative alternative, List<Stop> beforeStops, List<Stop> afterStops) {
         for (int i = 0; i < beforeStops.size(); i++) {
             int before = liveStopFinder.getStay(beforeStops.get(i));
             int after = liveStopFinder.getStay(afterStops.get(i));
             if (before != after) {
                 alternative.getStops().get(i).setChange(Geo.toDuration(before) + " → " + Geo.toDuration(after));
-                changes++;
             }
         }
-        return changes;
     }
 
     /** 고른 대안을 일정에 반영 (저장은 AlternativeApplier가 함) */
@@ -467,13 +385,11 @@ public class AlternativeServiceImpl implements AlternativeService {
             throw fail(400, "계산할 일정이 없어요.");
         }
 
-        // 3. 계산 + 영업 정보 + 바뀐 곳 표시
+        // 3. 계산 + 바뀐 곳 표시
         Alternative alternative = alternativeCalculator.calculate(trip, current, chosenStops, request.getLat(), request.getLng(), PREVIEW_PRECISE_COUNT);
-        fillOpenInfo(alternative);
-        alternative.setChanges(markPreviewChanges(alternative, remainingStops, chosenStops));
+        markPreviewChanges(alternative, remainingStops, chosenStops);
         alternative.setShortName("직접 고르기");
         alternative.setTitle("직접 고친 일정");
-        alternative.setReason("고른 대로 다시 계산했어요.");
         return alternative;
     }
 
@@ -544,27 +460,21 @@ public class AlternativeServiceImpl implements AlternativeService {
         return copy;
     }
 
-    /** 칸마다 "60분 → 30분" 또는 "새로 추가"를 적고, 바뀐 칸 수(뺀 칸 포함)를 돌려줌 */
-    private int markPreviewChanges(Alternative alternative, List<Stop> remainingStops, List<Stop> chosenStops) {
-        int keptCount = 0;
-        int changes = 0;
+    /** 칸마다 "60분 → 30분" 또는 "새로 추가"를 적음 */
+    private void markPreviewChanges(Alternative alternative, List<Stop> remainingStops, List<Stop> chosenStops) {
         for (int i = 0; i < chosenStops.size(); i++) {
             Stop chosen = chosenStops.get(i);
             AltStop altStop = alternative.getStops().get(i);
             if (chosen.getId() == null) {
                 altStop.setChange("새로 추가");
-                changes++;
                 continue;
             }
-            keptCount++;
             int before = liveStopFinder.getStay(liveStopFinder.findStopById(remainingStops, chosen.getId()));
             int after = liveStopFinder.getStay(chosen);
             if (before != after) {
                 altStop.setChange(Geo.toDuration(before) + " → " + Geo.toDuration(after));
-                changes++;
             }
         }
-        return changes + (remainingStops.size() - keptCount); // 뺀 칸도 바뀐 것으로 셈
     }
 
     /** swapStop을 place로 바꿨을 때 계산해서 후보 한 줄로 */

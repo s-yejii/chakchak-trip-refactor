@@ -102,7 +102,7 @@ export const askRecommend = (tripId, lat, lng, radius, category, similarTo, to =
 // afterStopId: 이 남은 칸 바로 뒤에 넣기 (11/13, 없으면 바로 다음)
 export const insertPlace = (tripId, placeId, lat, lng, replaceStopId, afterStopId) => post(`/trips/${tripId}/live/insert`, { placeId, lat, lng, replaceStopId, afterStopId })
 export const skipStop = (tripId, stopId, lat, lng) => post(`/trips/${tripId}/live/skip`, { stopId, lat, lng })
-export const getAlternatives = (tripId, lat, lng, reason = 'delay', request = null) => post(`/trips/${tripId}/live/alternatives`, { lat, lng, reason, request })
+export const getAlternatives = (tripId, lat, lng) => post(`/trips/${tripId}/live/alternatives`, { lat, lng })
 export const applyAlternative = (tripId, key, stops, lat, lng) => post(`/trips/${tripId}/live/apply`, { key, stops, lat, lng })
 export const previewPlan =(tripId, stops, lat, lng) => post(`/trips/${tripId}/live/preview`, { stops, lat, lng })
 export const getSwapCandidates = (tripId, stopId, lat, lng) => get(`/trips/${tripId}/live/swap-candidates?stopId=${stopId}&lat=${lat}&lng=${lng}`)

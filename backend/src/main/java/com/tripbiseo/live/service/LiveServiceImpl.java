@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.live.dto.Alternative;
-import com.tripbiseo.live.dto.AlternativesRequest;
 import com.tripbiseo.live.dto.ApplyRequest;
 import com.tripbiseo.live.dto.AssistRequest;
 import com.tripbiseo.live.dto.AssistResponse;
@@ -43,7 +42,7 @@ public class LiveServiceImpl implements LiveService {
     private final TripService tripService;
     private final PlaceService placeService;
     private final StatusService statusService;             // 질문 답할 때 오늘 상황 (RAG의 근거)
-    private final AlternativeService alternativeService;   // "일정 바꿔줘" → 대안, 일정에 넣기 → 대안 적용 재사용
+    private final AlternativeService alternativeService;   // 일정에 넣기·빼기 → 대안 적용 재사용
     private final LiveTripReader liveTripReader;           // 공통 오류 검사 + 진행 중인 여행
     private final LiveStopFinder liveStopFinder;
     private final AlternativeCalculator alternativeCalculator;
@@ -71,8 +70,7 @@ public class LiveServiceImpl implements LiveService {
         if ("recommend".equals(intent.getKind())) {
             answerRecommend(response, memberId, tripId, request, message, intent, false);
         } else if ("change".equals(intent.getKind())) {
-            response.setKind("alternatives");
-            response.setData(alternativeService.makeAlternatives(memberId, tripId, toAlternativesRequest(request, message)));
+            response.setKind("alternatives"); // 화면이 대안 화면(/live/alt)으로 가서 거기서 계산 (여기서 미리 계산하면 두 번 계산)
         } else {
             response.setKind("text");
             response.setText(liveChatAnswerer.answer(message, statusService.getStatus(memberId, tripId, toLocation(request))));
@@ -167,15 +165,6 @@ public class LiveServiceImpl implements LiveService {
         }
         response.setKind("places");
         response.setFound(found);
-    }
-
-    private AlternativesRequest toAlternativesRequest(AssistRequest request, String message) {
-        AlternativesRequest alternativesRequest = new AlternativesRequest();
-        alternativesRequest.setLat(request.getLat());
-        alternativesRequest.setLng(request.getLng());
-        alternativesRequest.setReason("request");
-        alternativesRequest.setRequest(message);
-        return alternativesRequest;
     }
 
     private LocationRequest toLocation(AssistRequest request) {

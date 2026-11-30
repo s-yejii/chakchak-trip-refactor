@@ -129,7 +129,6 @@ public class AlternativeCalculator {
         altStop.setImportance(stop.getImportance());
         altStop.setEta(Boolean.TRUE.equals(stop.getFixed()) ? stop.getTime() : Geo.toHhmm(start));
         altStop.setMoveMin(moveMin);
-        altStop.setClosingSoon(false);
         return altStop;
     }
 

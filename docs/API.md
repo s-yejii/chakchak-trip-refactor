@@ -1271,7 +1271,7 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 |---|---|---|
 | `"places"` | `found` | 추천 요청 → 말을 SQL로 바꿔 바로 찾은 결과 (Text-to-SQL, 11/08). 아래 표 |
 | `"ask-radius"` | `category`(기본 "카페") | 추천 요청인데 AI로 못 찾았을 때 → 화면이 반경을 묻고 `/live/recommend`에 `category`를 그대로 넘겨 호출 |
-| `"alternatives"` | `data` | 일정 바꾸기 요청 → `data`는 `/live/alternatives` 응답 전체 (reason `"request"`) |
+| `"alternatives"` | (없음) | 일정 바꾸기 요청 → 화면이 대안 화면(`/live/alt`)으로 가서 `/live/alternatives`를 불러요 |
 | `"text"` | `text` | 그 밖의 질문에 대한 답 |
 
 **오류** 400 "메시지를 1~300자로 입력해 주세요." · 공통 오류 · (alternatives로 가면) 400 "오늘 남은 일정이 없어요."
@@ -1351,36 +1351,25 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | lat, lng | number | 필수 | 지금 위치 |
-| reason | string | | 이유, 기본 `"delay"` (Gemini에게 그대로 전달) |
-| request | string | | 사용자 요청 (채팅에서 넘어올 때). 비 올 때 실내 대안은 만들지 않음 (11/02) |
 
 **응답**
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| title | string | 화면 제목 (기본 "{고정 일정}에 늦지 않는 대안" 또는 "남은 일정 대안") |
-| subtitle | string | 한 줄 설명 (기본 "지금 위치·시각에서 다시 계산했어요") |
-| weather | string (null 가능) | Gemini가 날씨를 봤을 때 한 줄 |
-| source | string | `rule` / `gemini` / `gemini+rule` |
-| alternatives[] | object[] | 대안 1~3개 (규칙: A 시간 단축 / B 한 곳 빼기 / C 장소 변경) |
-| ┗ key, short, title, reason | string | `"A"`·`"B"`·`"C"`(순서대로 다시 붙임), 탭 이름, 대안 이름, 이유 한 문장 |
-| ┗ recommended | boolean | 추천 대안 (정확히 하나만 `true`) |
+| alternatives[] | object[] | 대안 1~3개 (규칙: A 시간 단축 / B 한 곳 빼기 / C 장소 변경). A는 항상 있음 |
+| ┗ key, short, title | string | `"A"`·`"B"`·`"C"`(순서대로 다시 붙임), 탭 이름, 대안 이름 |
 | ┗ finalArrive, slackMin | | 고정 일정(없으면 마지막 일정) 예상 도착과 여유 |
-| ┗ closedCount, changes | number | 도착 때 닫힌 곳 수, 바뀌는 칸 수 |
 | ┗ coords | number[][] | 전체 경로선 |
-| ┗ stops[] | object[] | `id`(새 장소면 `null`), `placeId`, `name, category, lat, lng, stay, fixed, importance`, `eta`(고정 일정은 계획 시각), `moveMin`(앞에서 오는 이동 분), `change`("60분 → 30분" 또는 "새로 추가", 안 바뀌면 `null`), `closedReason`, `closeAt`, `closingSoon`, `naverUrl`(DB에 없는 새 장소일 때만) |
+| ┗ stops[] | object[] | `id`(새 장소면 `null`), `placeId`, `name, category, lat, lng, stay, fixed, importance`, `eta`(고정 일정은 계획 시각), `moveMin`(앞에서 오는 이동 분), `change`("60분 → 30분" 또는 "새로 추가", 안 바뀌면 `null`) |
 
 ```json
-{ "title": "세종문화회관에 늦지 않는 대안", "subtitle": "지금 위치·시각에서 다시 계산했어요", "weather": null, "source": "rule",
-  "alternatives": [ { "key": "A", "short": "시간 단축", "title": "머무는 시간 줄이기", "reason": "가는 곳은 그대로, 머무는 시간만 줄여요.",
-      "recommended": true, "finalArrive": "18:55", "slackMin": 5, "closedCount": 0, "coords": [[37.57,126.98],[37.5725,126.9759]], "changes": 1,
+{ "alternatives": [ { "key": "A", "short": "시간 단축", "title": "머무는 시간 줄이기",
+      "finalArrive": "18:55", "slackMin": 5, "coords": [[37.57,126.98],[37.5725,126.9759]],
       "stops": [ { "id": 103, "placeId": "…", "name": "청계천", "category": "관광지", "lat": 37.569, "lng": 126.978, "stay": 30, "fixed": false,
-                   "eta": "14:37", "moveMin": 12, "change": "60분 → 30분", "closedReason": null, "closeAt": null, "closingSoon": false, "naverUrl": null } ] } ] }
+                   "importance": "maybe", "eta": "14:37", "moveMin": 12, "change": "60분 → 30분" } ] } ] }
 ```
 
 **오류** 공통 오류 · 400 "오늘 남은 일정이 없어요."
-
-> Gemini가 실패하면 규칙 대안만 보내고 오류는 내지 않아요.
 
 ### `POST /api/trips/{id}/live/apply`
 고른 대안을 일정에 반영해요. · 로그인 필요 · 화면: live/AltTrimView, live/AltDropView, live/AltSwapView → live/AppliedView
