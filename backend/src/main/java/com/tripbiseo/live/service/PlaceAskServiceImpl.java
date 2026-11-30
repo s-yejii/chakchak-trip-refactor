@@ -230,7 +230,6 @@ public class PlaceAskServiceImpl implements PlaceAskService {
                 place.setCloseAt(open.getCloseAt());
                 place.setClosingSoon(open.getClosingSoon());
             }
-            place.setStayMinutes(STAY_MINUTES);
             place.setSlackAfter(getSlackAfter(slack, place.getDetourMinutes()));
             openPlaces.add(place);
         }
@@ -258,7 +257,6 @@ public class PlaceAskServiceImpl implements PlaceAskService {
     private PlaceAskResult makeResult(SqlAnswer answer, Integer slack, String band, List<AskedPlace> places) {
         PlaceAskResult result = new PlaceAskResult();
         result.setMessage(places.isEmpty() ? "조건에 맞는 곳을 찾지 못했어요. 조건을 바꿔서 물어봐 주세요." : places.size() + "곳을 찾았어요");
-        result.setExplain(answer.getExplain());
         result.setSql(answer.getSql());
         result.setSlack(slack);
         result.setBand(band);

@@ -88,7 +88,7 @@ public class StatusServiceImpl implements StatusService {
         }
         response.setNext(getNextRoute(trip, nextStop, lat, lng));
         response.setFixed(toFixedStatus(fixedStop, etaMap, slack));
-        response.setArea(getArea(fixedStop, nextStop, slack, etaMap, lat, lng));
+        response.setArea(getArea(fixedStop, nextStop, slack, etaMap));
 
         // 알림은 LiveAlertMaker, 날씨는 LiveWeatherChecker가 (계산 결과를 context 하나로 넘김)
         StatusContext context = toContext(todayStops, current, nextStop, fixedStop, slack, etaMap, openMap);
@@ -97,7 +97,6 @@ public class StatusServiceImpl implements StatusService {
         context.setWeather(liveWeatherChecker.check(lat, lng, context)); // 알림(rain-)도 이 값을 씀
         response.setWeather(context.getWeather());
         LeaveInfo leave = liveAlertMaker.makeLeave(context);
-        response.setLeave(leave);
         LiveAlert alert = liveAlertMaker.makeAlert(context, leave); // 알람 만들기
         response.setAlert(alert);
         response.setAdjust(lateLeaveNotifier.getRecent(tripId));
@@ -222,7 +221,7 @@ public class StatusServiceImpl implements StatusService {
     }
 
     /** '지금 갈 수 있는 구역' 기준: 고정 일정(없으면 다음 일정)까지 여유. 남은 일정이 없으면 null */
-    private AreaInfo getArea(Stop fixedStop, Stop nextStop, Integer slack, Map<Long, Integer> etaMap, double lat, double lng) {
+    private AreaInfo getArea(Stop fixedStop, Stop nextStop, Integer slack, Map<Long, Integer> etaMap) {
         Stop basis = fixedStop != null ? fixedStop : nextStop;
         if (basis == null) {
             return null;
@@ -233,10 +232,6 @@ public class StatusServiceImpl implements StatusService {
         } else {
             area.setSlackMin(Geo.toMinutes(nextStop.getTime()) - etaMap.get(nextStop.getId()));
         }
-        area.setBasis(basis.getName());
-        area.setBasisTime(basis.getTime());
-        area.setLat(lat);
-        area.setLng(lng);
         return area;
     }
 

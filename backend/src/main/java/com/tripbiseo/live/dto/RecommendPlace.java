@@ -17,6 +17,5 @@ public class RecommendPlace {
     private Integer distance;     // m
     private Boolean open;
     private String closeAt;
-    private Integer minutesLeft;
     private Boolean closingSoon;
 }

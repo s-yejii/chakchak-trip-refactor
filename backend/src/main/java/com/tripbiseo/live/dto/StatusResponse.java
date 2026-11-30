@@ -11,7 +11,6 @@ public class StatusResponse {
     private String now;            // 지금 시각 HH:mm
     private Long currentStopId;    // 지금 있는 칸 id, null 가능
     private LiveAlert alert;       // null 가능
-    private LeaveInfo leave;       // 출발 ±10분 안일 때만, 아니면 null
     private FixedStatus fixed;     // null 가능
     private boolean replan;        // 다시 짜는 게 좋은가
     private AreaInfo area;         // 남은 일정이 없으면 null

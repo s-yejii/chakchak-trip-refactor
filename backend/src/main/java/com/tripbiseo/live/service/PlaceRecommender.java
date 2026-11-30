@@ -150,7 +150,6 @@ public class PlaceRecommender {
         recommend.setDistance((int) Math.round(place.getDistance()));
         recommend.setOpen(open.getOpen());
         recommend.setCloseAt(open.getCloseAt());
-        recommend.setMinutesLeft(open.getMinutesLeft());
         recommend.setClosingSoon(Boolean.TRUE.equals(open.getClosingSoon()));
         return recommend;
     }
