@@ -127,7 +127,6 @@
 | `POST /api/trips/{id}/live/recommend` | 반경 안 평점 상위 3곳 추천 | live/LiveView (AI 채팅 AskPanel) | 있음 |
 | `POST /api/trips/{id}/live/insert` | 추천 장소를 다음 일정으로 넣기 (`replaceStopId`면 그 칸 자리에) | live/LiveView (AI 채팅 AskPanel, 놓친 예약 비슷한 가게 SimilarSearch) | 있음 |
 | `POST /api/trips/{id}/live/skip` | 못 가게 된 일정 빼고 다음 장소로 (11/12) | live/LiveView (놓침 카드) | 있음 |
-| `POST /api/trips/{id}/live/link-fit` | 링크로 찾은 장소를 남은 일정에 넣어 보기 (저장 안 함) | live/LiveView (LinkAddSheet), live/LinkFitView | 있음 |
 | `POST /api/trips/{id}/live/alternatives` | 대안 A·B·C 만들기 | live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView | 있음 |
 | `POST /api/trips/{id}/live/apply` | 고른 대안을 일정에 반영 | live/AltTrimView, live/AltDropView, live/AltSwapView → live/AppliedView | 있음 |
 | `POST /api/trips/{id}/live/preview` | 직접 고친 남은 일정 계산 (저장 안 함) | live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView | 있음 |
@@ -1211,14 +1210,12 @@ GPS 한 점을 저장하고 도착·출발을 기록해요. · 로그인 필요 
 | now | string | 지금 시각 |
 | currentStopId | number (null 가능) | 지금 있는 일정 칸 id (도착했고 아직 출발 안 함, 또는 150m 안) |
 | alert | object (null 가능) | 화면 맨 위 알림 1개 `{key, level, title, text, repeat}` |
-| alert.key | string | 중복 알림 방지 키. 앞부분: `lost-` 고정 일정에 가장 빠른 방법으로도 못 닿음 (11/12) / `overdue-` 더 머묾 / `closed-` 영업 끝·휴무 (danger), 열려 있지만 닫을 때까지 남은 분이 머무는 시간보다 짧음 (warn) / `late-` 고정 일정 지각 / `leave-` 출발 알림 / `missed-` 지난 일정 / `tight-` 고정 여유 10분 이하 / ~~`next-` 다음 장소 지각~~ (11/12부터 안 보냄) / `rain-` 다음 경로 비 소식 |
+| alert.key | string | 중복 알림 방지 키. 앞부분: `lost-` 고정 일정에 대중교통으로 바로 가도 못 닿음 / `overdue-` 더 머묾 / `closed-` 영업 끝·휴무 (danger), 열려 있지만 닫을 때까지 남은 분이 머무는 시간보다 짧음 (warn) / `late-` 고정 일정 지각 / `leave-` 출발 알림 / `missed-` 지난 일정 / `tight-` 고정 여유 10분 이하 / ~~`next-` 다음 장소 지각~~ (11/12부터 안 보냄) / `rain-` 다음 경로 비 소식 |
 | alert.level | string | `danger` / `warn` |
 | alert.repeat | boolean (없을 수 있음) | `leave-` 알림에만 `true` |
-| leave | object (null 가능) | 출발 시각 ±10분 안일 때만 `{stopId, name, leaveAt, minutesLeft, to, atStop}`. `stopId`는 지금 있는 칸 또는 다음 칸 id. `minutesLeft`는 −10~10(음수=지남), `to`는 다음 장소 이름(null 가능), `atStop`이 `true`면 지금 있는 곳에서 출발 |
 | fixed | object (null 가능) | 남은 일정 중 첫 고정 일정 `{id, name, time, lat, lng, eta, slackMin}` |
-| hint | string (null 가능) | 고정 일정에 늦을 때 조언 한 줄. 예: "OO은(는) 그대로 갈 수 있어요..." |
 | replan | boolean | 다시 짜는 게 좋은가 (지각·영업 끝·지난 일정·더 머묾·다음 장소 10분 넘게 늦음) |
-| area | object (null 가능) | '지금 갈 수 있는 구역' 기준 `{slackMin, basis, basisTime, lat, lng}`. `basis`·`basisTime`은 기준 일정(고정 일정, 없으면 다음 일정), `lat`·`lng`는 보낸 내 위치. 남은 일정이 없으면 `null` |
+| area | object (null 가능) | `{slackMin}` 고정 일정(없으면 다음 일정)까지 여유(분). AI에게 묻기의 `:slack` 값으로 씀. 남은 일정이 없으면 `null` |
 | weather | object (null 가능) | **다음 칸 위치**(남은 칸이 없으면 내 위치) 예보에서 오늘 지금 이후 비·눈(또는 강수확률 60% 이상) 첫 시간 `{time, pop, snow, outdoor}`. `outdoor`는 지금 칸·남은 칸 중 야외이고 비 시작 뒤에도 머무는(떠날 시각 > 비 시작) 일정 이름. 예보가 없거나 실패하면 `null` |
 | stops[] | object[] | **오늘의 모든 칸** (done·skipped 포함): `id, placeId, name, category, lat, lng, time, stay, fixed` + 아래 |
 | stops[].eta | string | 남은 일정이면 예상 도착, 아니면 계획 `time` |
@@ -1232,10 +1229,9 @@ GPS 한 점을 저장하고 도착·출발을 기록해요. · 로그인 필요 
 ```json
 { "now": "14:20", "currentStopId": 102,
   "alert": { "key": "leave-102-5", "level": "warn", "title": "5분 뒤 출발해야 해요", "text": "카페OO 출발 14:25 → 청계천", "repeat": true },
-  "leave": { "stopId": 102, "name": "카페OO", "leaveAt": "14:25", "minutesLeft": 5, "to": "청계천", "atStop": true },
   "fixed": { "id": 105, "name": "세종문화회관", "time": "19:00", "eta": "18:40", "slackMin": 20, "lat": 37.5725, "lng": 126.9759 },
-  "hint": null, "replan": false,
-  "area": { "slackMin": 20, "basis": "세종문화회관", "basisTime": "19:00", "lat": 37.57, "lng": 126.98 },
+  "replan": false,
+  "area": { "slackMin": 20 },
   "weather": { "time": "16:00", "pop": 70, "snow": false, "outdoor": ["청계천"] },
   "stops": [ { "id": 102, "placeId": null, "name": "카페OO", "category": "카페", "lat": 37.57, "lng": 126.98, "time": "13:30", "stay": 55,
                "fixed": false, "eta": "13:30", "reach": "here", "closeAt": null, "closedReason": null, "closingSoon": false } ],
@@ -1246,7 +1242,7 @@ GPS 한 점을 저장하고 도착·출발을 기록해요. · 로그인 필요 
 
 | 순서 | key | 언제 | level |
 |---|---|---|---|
-| 0 | `lost-{고정 칸}` | 고정 일정에 늦는데(`fixed.slackMin` < 0), 가장 빠른 방법(택시·지하철 갈아타기·대중교통 중 가장 짧은 것)으로 지금 바로 가도 그 시각을 넘김 (유예 0분). `title`은 장소 이름, `text`의 시각 이름은 식당·카페·술집이면 "예약 시각", 그 밖은 "약속 시각". 가장 빠른 방법은 늦는 분이 10분 바뀔 때마다만 다시 계산. 화면은 가운데 놓침 카드, 그 칸이 `stops[].meal`이면 비슷한 가게 찾기도 (11/12) | danger |
+| 0 | `lost-{고정 칸}` | 고정 일정에 늦는데(`fixed.slackMin` < 0), 남은 곳을 건너뛰고 지금 대중교통으로 바로 가도 그 시각을 넘김 (유예 0분). `title`은 장소 이름, `text`의 시각 이름은 식당·카페·술집이면 "예약 시각", 그 밖은 "약속 시각". 대중교통 길찾기는 늦는 분이 10분 바뀔 때마다만 다시 계산. 화면은 가운데 놓침 카드, 그 칸이 `stops[].meal`이면 비슷한 가게 찾기도 (11/12) | danger |
 | 1 | `overdue-{칸}-{더 머문 분÷5}` | 지금 칸에서 떠날 시각(도착 + 머묾)이 지남 | danger |
 | 2 | `closed-{칸}` / `closed-{칸}-short` | 남은 칸이 도착할 때 닫힘·휴무 / 열려 있지만 닫을 때까지 남은 분 < 머무는 시간 | danger / warn |
 | 3 | `late-{고정 칸}-{늦는 분÷10}` | 고정 일정 여유(`fixed.slackMin`) < 0, 대안으로 만회 가능. 화면은 위 배너 + [10분 뒤 다시] [알림 끄기](그 예약 늦음 배너 끔, 놓침 카드는 뜸), 누르면 지연 화면 (11/12) | danger |
@@ -1272,8 +1268,8 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | kind | 같이 오는 필드 | 뜻 |
 |---|---|---|
 | `"places"` | `found` | 추천 요청 → 말을 SQL로 바꿔 바로 찾은 결과 (Text-to-SQL, 11/08). 아래 표 |
-| `"ask-radius"` | `category`(기본 "카페"), `tags`(원하는 분위기, 없으면 `[]`) | 추천 요청인데 AI로 못 찾았을 때 → 화면이 반경을 묻고 `/live/recommend`에 `category`·`tags`를 그대로 넘겨 호출 |
-| `"alternatives"` | `data` | 일정 바꾸기 요청 → `data`는 `/live/alternatives` 응답 전체 (reason `"request"`) |
+| `"ask-radius"` | `category`(기본 "카페") | 추천 요청인데 AI로 못 찾았을 때 → 화면이 반경을 묻고 `/live/recommend`에 `category`를 그대로 넘겨 호출 |
+| `"alternatives"` | (없음) | 일정 바꾸기 요청 → 화면이 대안 화면(`/live/alt`)으로 가서 `/live/alternatives`를 불러요 |
 | `"text"` | `text` | 그 밖의 질문에 대한 답 |
 
 **오류** 400 "메시지를 1~300자로 입력해 주세요." · 공통 오류 · (alternatives로 가면) 400 "오늘 남은 일정이 없어요."
@@ -1285,12 +1281,11 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | message | string | 안내 한 줄 ("4곳을 찾았어요", 표에 없는 조건이면 "가격 정보가 없어서 …"처럼 이유) |
-| explain | string | 어떻게 찾았는지 한 줄 (Gemini가 씀, 없으면 null) |
 | sql | string | AI가 쓴 SQL. 빈칸(`:route`·`:me`·`:next`·`:slack`·`:prev`) 그대로라 좌표 없음. 화면에는 안 보여 줌 (11/13) |
 | slack | number | 다음 일정까지 지금 여유(분), 남은 일정이 없으면 null |
 | band | string | 지도에 그릴 가는 길 띠 (경로 양옆 190m, GeoJSON). 가는 길로 찾지 않았으면 null |
 | area | object (null 가능) | 내 위치 대신 기준으로 삼은 곳 `{name, lat, lng}` ("강남역 근처 카페"면 `{"name": "강남역", …}`). 질문에 다른 곳 이름이 있으면 Gemini가 `place`로 뽑고, 서버가 카카오 검색으로 좌표를 찾아 `:me`를 그곳으로 바꿔요. 이때는 가는 길·다음 장소·여유를 쓰지 않아서 `slack`·`detourMinutes`·`slackAfter`는 null. 그곳을 못 찾으면 `places`는 빈 배열이고 `message`로 안내해요. 내 위치 기준이면 null (11/18) |
-| places | array | 찾은 곳 (최대 10, AI SQL이 정한 순서). `id`, `name`, `kind`, `category`, `lat`, `lng`, `rating`(보정 평점), `reviewCount`, `detourMinutes`(가는 길에서 몇 분 더, 없으면 null. 덜 돌아가는 순으로 찾았으면 실제 걷는 길로 다시 잰 값), `walkMinutes`(지금 위치 → 이곳 실제 걷는 시간, 다시 재지 않았으면 null), `isEstimate`(다시 잴 때 길찾기가 실패해 거리로 어림했으면 true), `joinLat`·`joinLng`(가는 길 위 가장 가까운 점), `closeAt`, `closingSoon`, `slackAfter`(`stayMinutes`만큼 머물고 남는 여유, 계산 못 하면 null), `stayMinutes`(머무는 분: 카페는 다음 예약 5분 전 도착에 맞춘 15~60분, 15분도 안 되면 null = "들르면 빠듯해요", 다음 예약이 없으면 30. 카페 아닌 곳은 30, 11/17), `moodReason`·`moodEvidence`(분위기 질문일 때 리뷰 RAG가 고른 이유 한 줄·근거 리뷰 문장. 근거는 실제 리뷰에 있는 글인지 서버가 확인함. 분위기 질문이 아니거나 예전 방식으로 찾았으면 null, 11/15). 지금 닫힌 곳은 빠짐. 분위기 질문("조용한 카페")은 SQL로 후보 30곳을 뽑고 리뷰 RAG(임베딩 → Gemini 판단 → 인용 검사)로 다시 골라요 |
+| places | array | 찾은 곳 (최대 10, AI SQL이 정한 순서). `id`, `name`, `kind`, `category`, `lat`, `lng`, `rating`(보정 평점), `reviewCount`, `detourMinutes`(가는 길에서 몇 분 더, 없으면 null. 덜 돌아가는 순으로 찾았으면 실제 걷는 길로 다시 잰 값), `walkMinutes`(지금 위치 → 이곳 실제 걷는 시간, 다시 재지 않았으면 null), `isEstimate`(다시 잴 때 길찾기가 실패해 거리로 어림했으면 true), `joinLat`·`joinLng`(가는 길 위 가장 가까운 점), `closeAt`, `closingSoon`, `slackAfter`(30분 머물고 남는 여유, 계산 못 하면 null), `moodReason`·`moodEvidence`(분위기 질문일 때 리뷰 RAG가 고른 이유 한 줄·근거 리뷰 문장. 근거는 실제 리뷰에 있는 글인지 서버가 확인함. 분위기 질문이 아니거나 예전 방식으로 찾았으면 null, 11/15). 지금 닫힌 곳은 빠짐. 분위기 질문("조용한 카페")은 SQL로 후보 30곳을 뽑고 리뷰 RAG(임베딩 → Gemini 판단 → 인용 검사)로 다시 골라요 |
 
 > Text-to-SQL: Gemini가 SQL을 쓰고(좌표 없이 빈칸만) → `SqlChecker`(JSqlParser)가 SELECT 하나·허용한 뷰(`ask_place`·`ask_review`)·함수·상한·LIMIT 10을 검사(떨어지면 이유를 붙여 한 번 더) → 읽기 전용 트랜잭션에서 `ask_reader` 계정 + 3초 제한으로 실행해요 (`db/18_ask_place.sql`). 가는 길(`:route`)은 다음 칸까지 걸어갈 때만 써요. Gemini 실패·검사 두 번 탈락·DB 3초 초과면 `"ask-radius"`로 돌아가요.
 
@@ -1310,34 +1305,29 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | lat, lng | number | 필수 | 지금 위치 |
 | radius | number | 필수 | 반경(m) 100~3000 |
 | category | string | | 장소 종류. 식당·맛집·밥 등이면 음식점 전체(카페·디저트 제외), 술집이면 주점·호프·이자카야 등, 그 밖은 분류에 그 말이 들어간 곳 |
-| tags | string[] | | 원하는 분위기 `혼밥` / `조용` / `분위기` / `데이트` / `가성비` / `웨이팅없음` (assist의 `tags`를 그대로). 있는 곳에 점수를 더함 |
-| similarTo | string | | 놓친 장소 id (11/12). 있으면 그 장소와 업종(`biz_type` 낱말, 예: "일식,초밥")이 하나라도 겹치는 곳만 남기고, 이미 일정에 있는 곳은 빼요. 같은 브랜드 다른 지점(이름에서 끝의 "○○점"을 뗀 이름이 같은 곳)을 맨 앞으로. 머무는 시간은 놓친 칸 그대로로 영업을 확인 |
-| onRoute | boolean | | `similarTo`·`toLat`·`toLng`와 같이 `true`면 [다음 고정 일정 가는 길] (11/17 ③, ④ 예지 OK): 놓친 가게 업종 낱말로 반경 안을 따로 찾아서(가까운 200곳 제한에 안 걸리게) 열린 곳 5곳까지. 순서: 평점 4.9 이상 + 리뷰 1000개 이상인 곳을 덜 돌아가는 순(`detour`)으로 맨 앞, 나머지는 평점 × log(리뷰 수) 큰 순. 응답 장소마다 `detour`(m). 없거나 `false`면 지금처럼 3곳 |
-| toLat · toLng | number | | `onRoute`일 때 다음 고정 일정 좌표 |
+| similarTo | string | | 놓친 장소 id (11/12). 있으면 그 장소와 업종(`biz_type` 낱말, 예: "일식,초밥")이 하나라도 겹치는 곳만 남기고, 이미 일정에 있는 곳은 빼요. 머무는 시간은 놓친 칸 그대로로 영업을 확인 |
 
 **응답**
 ```json
 { "places": [ { "id": "…", "name": "카페OO", "category": "카페", "address": "…", "lat": 37.57, "lng": 126.98, "rating": 4.7, "reviewCount": 320,
-                "naverUrl": "…", "distance": 180, "open": true, "closeAt": "22:00", "minutesLeft": 455, "closingSoon": false,
-                "reasons": ["혼밥하기 좋아요 · 리뷰 15개 중 5개"] } ],
+                "naverUrl": "…", "distance": 180, "open": true, "closeAt": "22:00", "closingSoon": false } ],
   "closedSkipped": 1 }
 ```
-`places`는 최대 3개, 점수 순 (리뷰 수로 보정한 평점 + 원하는 `tags`가 리뷰에 있으면 더함). 각 항목은 장소 카드(`distance` 항상 있음) + 영업 정보 + `reasons`(추천 이유 칩, 리뷰 근거. 없으면 `[]`). 평점 없는 곳·도착 때 닫힌 곳은 빼고, 도착 때 닫혀서 뺀 수는 `closedSkipped`.
+`places`는 최대 3개, 리뷰 수로 보정한 평점 순. 각 항목은 장소 카드(`distance` 항상 있음) + 영업 정보. 평점 없는 곳·도착 때 닫힌 곳은 빼고, 도착 때 닫혀서 뺀 수는 `closedSkipped`.
 
-> 리뷰 태그 인정: 그 장소 리뷰 중 2개 이상이면서 (3개 이상 또는 20% 이상). 원하는 `tags`가 없으면 그 장소에 있는 태그를 2개까지 보여 줘요.
 
 **오류** 400 "radius 값이 필요해요." · 공통 오류 · 400 "반경은 100m~3km예요." · 404 "장소를 찾을 수 없어요." (`similarTo`가 없는 장소)
 
 ### `POST /api/trips/{id}/live/insert`
 추천 장소를 바로 다음 일정으로 넣어요. · 로그인 필요 · 화면: live/LiveView (AskPanel의 "일정에 넣기")
 
-**요청** `placeId`(장소 카드의 `id`), `lat`, `lng`, `replaceStopId`(선택, 11/12: 놓친 예약 칸 id), `afterStopId`(선택, 11/13: 이 남은 칸 바로 뒤에 넣기), `reservedTime`(선택, 11/16 ③·④ 예지 OK: 예약 시각 "15:00". 있으면 새 칸을 고정 일정 🔒 + 그 시각으로)
+**요청** `placeId`(장소 카드의 `id`), `lat`, `lng`, `replaceStopId`(선택, 11/12: 놓친 예약 칸 id), `afterStopId`(선택, 11/13: 이 남은 칸 바로 뒤에 넣기)
 
-**동작** 새 칸(카페·디저트·베이커리면 30분, 아니면 60분. 카페는 다음 예약(고정 칸)이 뒤에 있으면 예약 5분 전 도착에 맞춰 15~60분으로 바꿈(늘리거나 줄임) — AI에게 묻기 카드·`/live/preview`와 같은 계산, 11/17)을 넣고 남은 일정 시각을 다시 계산해 저장. 고정 일정에 늦으면 그 앞 칸 머무는 시간을 최대 절반까지 줄임. `replaceStopId`가 있으면 맨 앞 대신 그 칸 자리에 넣고, 그 칸은 `skipped`가 돼요. `afterStopId`가 있으면 그 칸 바로 뒤에 넣어요 (화면: 넣을 자리 고르기 시트, 고를 때마다 `/live/preview`로 바뀐 시각을 보여 줌). `reservedTime`이 있으면 새 칸은 고정 일정이라 그 시각보다 일찍 도착해도 그 시각에 시작하고, 뒤 일정·여유도 그 시각 기준으로 다시 계산해요 (화면: 비슷한 가게 [예약했어요] → 시각 고르기, SimilarSearch).
+**동작** 새 칸(카페·디저트·베이커리면 30분, 아니면 60분)을 넣고 남은 일정 시각을 다시 계산해 저장. 고정 일정에 늦게 되면 여행 중 화면의 늦음 알림·대안이 맡아요. `replaceStopId`가 있으면 맨 앞 대신 그 칸 자리에 넣고, 그 칸은 `skipped`가 돼요. `afterStopId`가 있으면 그 칸 바로 뒤에 넣어요 (화면: 넣을 자리 고르기 시트, 고를 때마다 `/live/preview`로 바뀐 시각을 보여 줌).
 
 **응답** `{ "trip": Trip, "message": "카페OO을(를) 다음 일정으로 넣었어요. 세종문화회관에는 12분 여유가 있어요." }`
 
-**오류** 공통 오류 · 404 "장소를 찾을 수 없어요." · 400 "바꿀 일정을 찾을 수 없어요." (`replaceStopId`가 남은 칸이 아님) · 400 "넣을 자리를 찾을 수 없어요." (`afterStopId`가 남은 칸이 아님) · 400 "이미 일정에 있는 곳이에요." (지금 있는 칸이나 남은 칸에 같은 장소가 있음, 11/13) · 400 "예약 시각은 15:00처럼 보내 주세요." (`reservedTime` 모양이 틀림, 11/16)
+**오류** 공통 오류 · 404 "장소를 찾을 수 없어요." · 400 "바꿀 일정을 찾을 수 없어요." (`replaceStopId`가 남은 칸이 아님) · 400 "넣을 자리를 찾을 수 없어요." (`afterStopId`가 남은 칸이 아님) · 400 "이미 일정에 있는 곳이에요." (지금 있는 칸이나 남은 칸에 같은 장소가 있음, 11/13)
 
 ### `POST /api/trips/{id}/live/skip`
 못 가게 된 일정(놓친 예약 등) 하나를 빼고, 남은 일정을 앞으로 당겨 다시 계산해 저장해요. · 로그인 필요 · 화면: live/LiveView (놓침 카드의 "빼고 다음 장소로") · 11/12 추가
@@ -1350,25 +1340,6 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 
 **오류** 공통 오류 · 400 "바꿀 일정을 찾을 수 없어요." (`stopId`가 남은 칸이 아님)
 
-### `POST /api/trips/{id}/live/link-fit`
-여행 중 인스타 링크로 찾은 장소들을 남은 일정에 넣어 봐요. 한 곳씩 칸 사이마다 넣어 보고 방해가 가장 적은 자리를 골라요. **저장하지 않아요** — 고른 일정은 `/live/apply`로 저장해요. Gemini는 쓰지 않아요. · 로그인 필요 · 화면: live/LiveView (LinkAddSheet), live/LinkFitView · 11/04 추가
-
-**요청** `lat`, `lng`(지금 위치, 필수), `places`(필수, 1~5곳): `[{ placeId, name, category, address, lat, lng }]`. `name`·`lat`·`lng` 필수. 이미 남은 일정에 있는 곳은 빼고 넣어요
-
-**계산** (11/18) 원래 있던 칸은 일찍 도착하면 계획 시각까지 기다렸다 시작해요(`eta`도 계획 시각). 그래서 새 장소를 넣어도 원래 칸 사이 빈 시간이 남고 뒤 칸 시각이 당겨지지 않아요. 늦게 도착하면 도착하자마자 시작해서 뒤로 밀려요. 새로 넣는 칸은 도착하자마자 시작, 고정 일정은 늘 계획 시각. 머무는 시간은 그대로. (`/live/alternatives`·`/live/preview`는 전처럼 도착하자마자 시작)
-
-**응답**
-
-| 필드 | 설명 |
-|---|---|
-| fits | `true`면 다른 칸을 안 바꾸고 넣어도 돼요: 고정 일정에 안 늦고, 문 닫은 곳이 안 늘고, 고정 일정이 없으면 30분 넘게 안 밀림 |
-| fixedName | 첫 고정 일정 이름, 없으면 `null` |
-| message | 한 줄 안내. 겹칠 때 "○○과(와) 겹쳐요", 바꿀 식당이 2곳 이상이면 "식당 2곳과 겹쳐요" (11/18) |
-| best | 방해가 가장 적은 자리에 넣은 일정 (`/live/alternatives`의 대안 하나와 같은 모양) |
-| alternatives | 늦어지거나 남은 일정에 같은 종류(식당·카페)가 있을 때 고를 방법. 맨 앞이 추천(`recommended`). 바꾸기 · 둘 다 가되 시간 줄이기 · 한 곳 빼기 · 그대로 넣기. 고를 게 없으면 `[]`. `key`는 `"A"`~`"G"`<br>**바꾸기** (11/18, 늦어져도 같음): 식당 한 곳을 넣으면 바꿀 수 있는(고정·꼭 갈 곳이 아닌) 남은 식당마다 하나씩, 시간 순 (예: [A식당 → 새 식당] [B식당 → 새 식당], 4개까지). 카페 한 곳이면 남은 칸 중 시간 순 첫 번째 카페와 하나. 여러 곳을 넣으면 새 장소마다 같은 종류 칸 하나씩 묶어 하나 (그냥 넣어도 되면 시간 순 첫 번째, 늦어지면 도착 시각이 가장 가까운 칸). 줄이기·빼기는 맨 앞 [바꾸기]의 칸 기준 |
-
-**오류** 공통 오류 · 400 "넣을 장소를 골라 주세요." · 400 "한 번에 5곳까지 넣을 수 있어요." · 400 "넣을 장소의 위치를 알 수 없어요." · 400 "이미 남은 일정에 있어요."
-
 ### `POST /api/trips/{id}/live/alternatives`
 대안 A·B·C를 만들어요. · 로그인 필요 · 화면: live/AlternativesView, live/AltTrimView, live/AltDropView, live/AltSwapView
 
@@ -1377,36 +1348,25 @@ key 끝의 숫자가 바뀔 때만 화면이 같은 알림을 다시 띄워요.
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | lat, lng | number | 필수 | 지금 위치 |
-| reason | string | | 이유, 기본 `"delay"` (Gemini에게 그대로 전달) |
-| request | string | | 사용자 요청 (채팅에서 넘어올 때). 비 올 때 실내 대안은 만들지 않음 (11/02) |
 
 **응답**
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| title | string | 화면 제목 (기본 "{고정 일정}에 늦지 않는 대안" 또는 "남은 일정 대안") |
-| subtitle | string | 한 줄 설명 (기본 "지금 위치·시각에서 다시 계산했어요") |
-| weather | string (null 가능) | Gemini가 날씨를 봤을 때 한 줄 |
-| source | string | `rule` / `gemini` / `gemini+rule` |
-| alternatives[] | object[] | 대안 1~3개 (규칙: A 시간 단축 / B 한 곳 빼기 / C 장소 변경) |
-| ┗ key, short, title, reason | string | `"A"`·`"B"`·`"C"`(순서대로 다시 붙임), 탭 이름, 대안 이름, 이유 한 문장 |
-| ┗ recommended | boolean | 추천 대안 (정확히 하나만 `true`) |
+| alternatives[] | object[] | 대안 1~3개 (규칙: A 시간 단축 / B 한 곳 빼기 / C 장소 변경). A는 항상 있음 |
+| ┗ key, short, title | string | `"A"`·`"B"`·`"C"`(순서대로 다시 붙임), 탭 이름, 대안 이름 |
 | ┗ finalArrive, slackMin | | 고정 일정(없으면 마지막 일정) 예상 도착과 여유 |
-| ┗ closedCount, changes | number | 도착 때 닫힌 곳 수, 바뀌는 칸 수 |
 | ┗ coords | number[][] | 전체 경로선 |
-| ┗ stops[] | object[] | `id`(새 장소면 `null`), `placeId`, `name, category, lat, lng, stay, fixed, importance`, `eta`(고정 일정은 계획 시각), `moveMin`(앞에서 오는 이동 분), `change`("60분 → 30분" 또는 "새로 추가", 안 바뀌면 `null`), `closedReason`, `closeAt`, `closingSoon`, `naverUrl`(DB에 없는 새 장소일 때만) |
+| ┗ stops[] | object[] | `id`(새 장소면 `null`), `placeId`, `name, category, lat, lng, stay, fixed, importance`, `eta`(고정 일정은 계획 시각), `moveMin`(앞에서 오는 이동 분), `change`("60분 → 30분" 또는 "새로 추가", 안 바뀌면 `null`) |
 
 ```json
-{ "title": "세종문화회관에 늦지 않는 대안", "subtitle": "지금 위치·시각에서 다시 계산했어요", "weather": null, "source": "rule",
-  "alternatives": [ { "key": "A", "short": "시간 단축", "title": "머무는 시간 줄이기", "reason": "가는 곳은 그대로, 머무는 시간만 줄여요.",
-      "recommended": true, "finalArrive": "18:55", "slackMin": 5, "closedCount": 0, "coords": [[37.57,126.98],[37.5725,126.9759]], "changes": 1,
+{ "alternatives": [ { "key": "A", "short": "시간 단축", "title": "머무는 시간 줄이기",
+      "finalArrive": "18:55", "slackMin": 5, "coords": [[37.57,126.98],[37.5725,126.9759]],
       "stops": [ { "id": 103, "placeId": "…", "name": "청계천", "category": "관광지", "lat": 37.569, "lng": 126.978, "stay": 30, "fixed": false,
-                   "eta": "14:37", "moveMin": 12, "change": "60분 → 30분", "closedReason": null, "closeAt": null, "closingSoon": false, "naverUrl": null } ] } ] }
+                   "importance": "maybe", "eta": "14:37", "moveMin": 12, "change": "60분 → 30분" } ] } ] }
 ```
 
 **오류** 공통 오류 · 400 "오늘 남은 일정이 없어요."
-
-> Gemini가 실패하면 규칙 대안만 보내고 오류는 내지 않아요.
 
 ### `POST /api/trips/{id}/live/apply`
 고른 대안을 일정에 반영해요. · 로그인 필요 · 화면: live/AltTrimView, live/AltDropView, live/AltSwapView → live/AppliedView

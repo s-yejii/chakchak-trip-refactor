@@ -1,4 +1,4 @@
-package com.tripbiseo.live.service;
+package com.tripbiseo.plan.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -7,14 +7,14 @@ import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
-import com.tripbiseo.live.dto.PlaceTagCount;
-import com.tripbiseo.live.mapper.PlaceTagMapper;
+import com.tripbiseo.plan.dto.PlaceTagCount;
+import com.tripbiseo.plan.mapper.PlaceTagMapper;
 import com.tripbiseo.trip.dto.Place;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * ④ 추천 점수·이유 칩: 리뷰에서 "혼밥·조용·분위기·데이트·가성비·웨이팅없음" 태그를 세서 판단해요.
+ * ③ AI 일정 후보 점수·리뷰 근거: 리뷰에서 "혼밥·조용·분위기·데이트·가성비·웨이팅없음" 태그를 세서 판단해요.
  * 태그 인정: 그 장소 리뷰 중 2개 이상이면서 (3개 이상 또는 20% 이상) — 리뷰 한두 개의 의견이 아니라 여러 리뷰의 공통점일 때만.
  * 근거: 장소마다 리뷰가 10~19개로 고르게 있어서 비율로 판단할 수 있음 (DB 확인 11/02).
  */

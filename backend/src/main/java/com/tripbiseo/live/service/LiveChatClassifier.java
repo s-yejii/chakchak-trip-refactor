@@ -1,6 +1,5 @@
 package com.tripbiseo.live.service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -77,14 +76,13 @@ public class LiveChatClassifier {
         return makeIntent(isChange ? "change" : "question", message);
     }
 
-    /** 종류에 맞게 category·tags까지 채운 결과 */
+    /** 종류에 맞게 category까지 채운 결과 */
     private ChatIntent makeIntent(String kind, String message) {
         ChatIntent intent = new ChatIntent();
         intent.setKind(kind);
         if ("recommend".equals(kind)) {
             String category = findCategory(message);
             intent.setCategory(category == null ? DEFAULT_CATEGORY : category);
-            intent.setTags(findTags(message));
         }
         return intent;
     }
@@ -104,24 +102,6 @@ public class LiveChatClassifier {
             return "술집";
         }
         return null;
-    }
-
-    /** 말에 들어간 분위기 태그 (PlaceTagReader의 태그 이름과 같음) */
-    private List<String> findTags(String message) {
-        List<String> tags = new ArrayList<>();
-        addTagIf(tags, message, "혼밥", new String[] {"혼밥", "혼자"});
-        addTagIf(tags, message, "조용", new String[] {"조용", "한적", "작업", "공부"});
-        addTagIf(tags, message, "분위기", new String[] {"분위기", "감성", "예쁜"});
-        addTagIf(tags, message, "데이트", new String[] {"데이트", "연인"});
-        addTagIf(tags, message, "가성비", new String[] {"가성비", "싼", "저렴"});
-        addTagIf(tags, message, "웨이팅없음", new String[] {"웨이팅 없", "줄 안", "기다리기 싫", "바로 먹"});
-        return tags;
-    }
-
-    private void addTagIf(List<String> tags, String message, String tag, String[] words) {
-        if (containsAny(message, words)) {
-            tags.add(tag);
-        }
     }
 
     private boolean containsAny(String message, String[] words) {
@@ -153,11 +133,10 @@ public class LiveChatClassifier {
         return "여행 중인 사용자의 말을 분류해. JSON으로만 답해.\n"
              + "kind: \"recommend\"(근처 장소를 찾아 달라) | \"change\"(일정을 바꾸고 싶다·늦었다) | \"question\"(그 밖의 질문) 중 하나\n"
              + "category: \"카페\" | \"디저트\" | \"식당\" | \"술집\" 중 하나 (recommend일 때만, 모르면 \"카페\")\n"
-             + "tags: [\"혼밥\",\"조용\",\"분위기\",\"데이트\",\"가성비\",\"웨이팅없음\"] 중 해당하는 것만 (없으면 [])\n"
              + "사용자 말: \"" + message + "\"";
     }
 
-    /** 서버 재확인: kind가 셋 중 하나, category·tags는 정한 값만 남김 */
+    /** 서버 재확인: kind가 셋 중 하나, category는 정한 값만 남김 */
     private boolean isValid(ChatIntent intent) {
         if (intent == null || intent.getKind() == null) {
             return false;
@@ -169,7 +148,6 @@ public class LiveChatClassifier {
         if (kind.equals("recommend") && !isKnownCategory(intent.getCategory())) {
             intent.setCategory(DEFAULT_CATEGORY);
         }
-        intent.setTags(keepKnownTags(intent.getTags()));
         return true;
     }
 
@@ -180,19 +158,5 @@ public class LiveChatClassifier {
             }
         }
         return false;
-    }
-
-    private List<String> keepKnownTags(List<String> tags) {
-        List<String> known = List.of("혼밥", "조용", "분위기", "데이트", "가성비", "웨이팅없음");
-        List<String> kept = new ArrayList<>();
-        if (tags == null) {
-            return kept;
-        }
-        for (String tag : tags) {
-            if (known.contains(tag)) {
-                kept.add(tag);
-            }
-        }
-        return kept;
     }
 }

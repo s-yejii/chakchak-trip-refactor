@@ -250,7 +250,7 @@ public class ReviewRagServiceImpl implements ReviewRagService {
         return keepVerifiedPicks(top, answer);
     }
 
-    // Gemini가 고른 곳 중 인용문이 실제 리뷰에 있는 곳만 (지어낸 근거 막기). 순서는 벡터 순위
+    // 제미나이가 고른 후보 중 거짓말은 버림
     private List<MoodMatch> keepVerifiedPicks(List<MoodMatch> top, MoodJudgeAnswer answer) {
         List<MoodMatch> picked = new ArrayList<>();
         for (int i = 0; i < top.size(); i++) {
@@ -283,7 +283,7 @@ public class ReviewRagServiceImpl implements ReviewRagService {
         return null;
     }
 
-    // 인용문이 리뷰 글 안에 그대로 있는지 (띄어쓰기는 무시하고 비교)
+    // 인용문이 리뷰 글 안에 그대로 있는지
     private boolean isQuoteInReviews(String quote, List<String> reviews) {
         if (quote == null || removeSpaces(quote).length() < MIN_QUOTE_LENGTH) {
             return false;

@@ -8,11 +8,10 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.live.dto.StatusContext;
 import com.tripbiseo.trip.dto.Stop;
 
-// 11/17 주형: 놓침 카드 문구는 택시 도착·요금(TMAP 실제 값)으로 쉽게, 이동 중엔 출발 알림 안 냄
+// 놓침 카드 문구(대중교통으로 바로 가도 늦음), 이동 중엔 출발 알림 안 냄
 class LiveAlertTextTest {
 
     private final LiveAlertMaker maker = new LiveAlertMaker(); // 문구만 만드는 도우미
@@ -25,27 +24,18 @@ class LiveAlertTextTest {
     }
 
     @Test
-    void 택시_도착과_요금이_있으면_쉽게() {
+    void 놓침_문구는_대중교통_기준() {
         StatusContext context = new StatusContext();
-        context.setFastestSlack(-15);
-        context.setTaxiArrive(Geo.toMinutes("12:45"));
-        context.setTaxiFare(20300);
-        assertEquals("택시로 가도 12:45 도착 (15분 늦음 · 약 20,300원)", maker.makeLostText(context, sushi()));
+        context.setTransitSlack(-15);
+        assertEquals("대중교통으로 바로 가도 약속 시각(12:30)보다 15분 늦어요", maker.makeLostText(context, sushi()));
     }
 
     @Test
-    void 요금을_모르면_요금만_뺌() {
+    void 식당이면_예약_시각() {
         StatusContext context = new StatusContext();
-        context.setFastestSlack(-15);
-        context.setTaxiArrive(Geo.toMinutes("12:45"));
-        assertEquals("택시로 가도 12:45 도착 (15분 늦음)", maker.makeLostText(context, sushi()));
-    }
-
-    @Test
-    void 택시_길을_못_받으면_예전_문구() {
-        StatusContext context = new StatusContext();
-        context.setFastestSlack(-15);
-        assertEquals("가장 빠른 방법으로 가도 약속 시각(12:30)보다 15분 늦어요", maker.makeLostText(context, sushi()));
+        context.setTransitSlack(-15);
+        context.setFixedMeal(true);
+        assertEquals("대중교통으로 바로 가도 예약 시각(12:30)보다 15분 늦어요", maker.makeLostText(context, sushi()));
     }
 
     @Test

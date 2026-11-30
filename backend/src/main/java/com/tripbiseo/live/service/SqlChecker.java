@@ -93,11 +93,13 @@ public class SqlChecker {
         if (collector.problem != null) {
             return fail(collector.problem);
         }
+        // 허용된 테이블인지 검사
         for (String table : tables) {
             if (!isAllowedTable(table)) {
                 return fail("쓸 수 없는 표: " + table + " (ask_place, ask_review만)");
             }
         }
+        // 허용된 함수인지 검사
         for (String function : collector.functions) {
             if (!isAllowedFunction(function)) {
                 return fail("쓸 수 없는 함수: " + function);

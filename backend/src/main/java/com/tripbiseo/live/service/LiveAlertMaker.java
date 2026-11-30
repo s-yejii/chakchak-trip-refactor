@@ -94,8 +94,7 @@ public class LiveAlertMaker {
             return newAlert("missed-" + missed.getId(), "warn",
                     missed.getName() + " 계획 시간이 지났어요", "아직 안 갔다면 '대안 보기'에서 빼거나 바꿀 수 있어요");
         }
-        // 11/17: 예약 바로 앞 칸이 예약에 맞춰 넣은 카페(CafeStay, 예약 5분 전 도착)면 여유가 적어도 계획대로라 경고 안 함
-        if (slack != null && slack <= TIGHT_SLACK_MIN && !CafeStay.isFittedBefore(context.getTodayStops(), fixedStop, slack)) {
+        if (slack != null && slack <= TIGHT_SLACK_MIN) {
             return newAlert("tight-" + fixedStop.getId(), "warn",
                     fixedStop.getName() + "까지 여유가 " + Geo.toDuration(slack) + "뿐이에요", "다음 장소는 짧게 들르는 게 좋아요");
         }
@@ -109,36 +108,14 @@ public class LiveAlertMaker {
             return null; // 비 소식이 없거나, 비 올 때 야외에 있을 곳이 없으면 알리지 않음
         }
         String what = weather.isSnow() ? "눈" : "비";
-        String movable = findMovableOutdoor(context);
-        if (movable != null) {
-            // 돌발 ② (11/06 → 11/08 주형·강사님 피드백): 날씨는 수시로 바뀌니 "여행 중 돌발"이 아니라 나가기 전 아침에 일정 바꾸기를 권함
-            return newAlert("rain-move-" + weather.getTime().replace(":", ""), "warn",
-                    "오늘 날씨가 바뀌었어요 · " + weather.getTime() + "부터 " + what + " (강수확률 " + weather.getPop() + "%)",
-                    "나가기 전에 일정을 바꿀까요? " + movable + "을(를) " + what + " 오기 전에 먼저 가는 일정이 '대안 보기'에 있어요");
-        }
         return newAlert("rain-" + weather.getTime().replace(":", ""), "warn",
                 weather.getTime() + "부터 " + what + " 소식이 있어요 (강수확률 " + weather.getPop() + "%)",
                 String.join(", ", weather.getOutdoor()) + "에 있을 때예요. 우산을 챙기세요");
     }
 
-    /** 비 맞을 야외 칸 중 아직 안 간 첫 곳 이름 (지금 있는 곳은 옮길 수 없어서 뺌). 없으면 null */
-    private String findMovableOutdoor(StatusContext context) {
-        WeatherInfo weather = context.getWeather();
-        if (weather == null) {
-            return null;
-        }
-        String currentName = context.getCurrent() == null ? null : context.getCurrent().getName();
-        for (String name : weather.getOutdoor()) {
-            if (!name.equals(currentName)) {
-                return name;
-            }
-        }
-        return null;
-    }
-
     /**
      * 일정을 다시 짜는 게 좋은지 (화면에 지연 배너·'대안 보기'를 띄울지)
-     * 더 머묾 · 영업 끝·휴무·머묾 부족 · 고정 일정 지각 · 지난 일정 · 비 오기 전 옮길 야외 중 하나라도 맞으면 true.
+     * 더 머묾 · 영업 끝·휴무·머묾 부족 · 고정 일정 지각 · 지난 일정 중 하나라도 맞으면 true. (비는 알림만)
      * makeAlert는 하나만 고르므로 결과를 쓰지 않고 조건을 하나씩 다시 검사해요. (출발 알림·여유 10분 이하는 다시 짤 일이 아님)
      */
     public boolean isReplanNeeded(StatusContext context) {
@@ -151,10 +128,7 @@ public class LiveAlertMaker {
         if (isLate(context.getSlack())) {
             return true;
         }
-        if (findMissedFixed(context) != null) {
-            return true;
-        }
-        return findMovableOutdoor(context) != null; // 비 오기 전에 야외를 먼저 (11/06)
+        return findMissedFixed(context) != null;
     }
 
     // makeAlert에서
@@ -172,9 +146,9 @@ public class LiveAlertMaker {
         return context.getCurrent() != null && nextStop != null && isFixed(nextStop);
     }
 
-    /** 고정 일정에 가장 빠른 방법으로 지금 가도 늦는지 (11/12) */
+    /** 고정 일정에 지금 대중교통으로 바로 가도 늦는지 */
     private boolean isLost(StatusContext context) {
-        return context.getFastestSlack() != null && context.getFastestSlack() < 0;
+        return context.getTransitSlack() != null && context.getTransitSlack() < 0;
     }
 
     /** 놓침 문구의 시각 이름: 식당·카페·술집이면 "예약 시각", 그 밖(광장 등)은 "약속 시각" (11/12) */
@@ -188,19 +162,9 @@ public class LiveAlertMaker {
         return false;
     }
 
-    /**
-     * 놓침 카드 둘째 줄 (11/17 주형: 쉽게). 택시 길을 받았으면 "택시로 가도 12:45 도착 (15분 늦음 · 약 20,000원)" — 시각·분·요금은 TMAP 실제 값.
-     * 요금을 모르면 요금만 빼고, 택시 길을 못 받았으면 예전 문구 ("가장 빠른 방법으로 가도 …보다 N분 늦어요")
-     */
+    /** 놓침 카드 둘째 줄: "대중교통으로 바로 가도 예약 시각(12:30)보다 15분 늦어요" */
     String makeLostText(StatusContext context, Stop fixedStop) {
-        Integer taxiArrive = context.getTaxiArrive();
-        if (taxiArrive == null) {
-            return "가장 빠른 방법으로 가도 " + toTimeWord(context) + "(" + fixedStop.getTime() + ")보다 " + Geo.toDuration(-context.getFastestSlack()) + " 늦어요";
-        }
-        int late = taxiArrive - Geo.toMinutes(fixedStop.getTime());
-        String lateText = late > 0 ? Geo.toDuration(late) + " 늦음" : "제시간";
-        String fare = context.getTaxiFare() == null || context.getTaxiFare() <= 0 ? "" : " · 약 " + String.format("%,d", context.getTaxiFare()) + "원";
-        return "택시로 가도 " + Geo.toHhmm(taxiArrive) + " 도착 (" + lateText + fare + ")";
+        return "대중교통으로 바로 가도 " + toTimeWord(context) + "(" + fixedStop.getTime() + ")보다 " + Geo.toDuration(-context.getTransitSlack()) + " 늦어요";
     }
 
     private String toTimeWord(StatusContext context) {

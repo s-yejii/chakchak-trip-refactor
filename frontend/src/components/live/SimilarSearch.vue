@@ -1,9 +1,8 @@
 <script setup>
 // 놓친 예약과 비슷한 근처 가게 (④ 11/12): 놓침 카드의 [비슷한 근처 가게 찾기]에서 열려요.
-//   POST /live/recommend + similarTo(놓친 장소): 업종(biz_type)이 겹치는 곳, 같은 브랜드 다른 지점 먼저 (AI 안 씀, SQL 반경 검색 + 규칙)
+//   POST /live/recommend + similarTo(놓친 장소): 업종(biz_type)이 겹치는 곳, 보정 평점 순 (AI 안 씀, SQL 반경 검색 + 규칙)
 //   결과는 부모(여행 중 화면) 지도에 핀으로 → 핀을 누르고 [담기] → 놓친 칸 자리에 넣고 바로 다음 목적지로 (POST /live/insert + replaceStopId)
 //   모양·반경 버튼은 근처 찾기(NearSearch, ⑤)와 같게 맞췄어요
-//   11/16 ③(예지 OK): [예약했어요]를 켜고 시각을 고르면 🔒 고정 일정 + 그 시각으로 담아요 (POST /live/insert + reservedTime)
 //   11/16 ③ 요청: 기준 칩 [현위치] [다음 고정 일정 가는 길]. "가는 길"은 놓친 가게와 다음 고정 일정 사이 가운데를 중심으로,
 //     두 곳이 다 들어가는 반경으로 찾아요 (예: 강남 스시도를 놓치면 동서울 가는 길의 잠실 스시이세이). API는 그대로, 넘기는 좌표만 바뀜
 import { computed, onMounted, ref, watch } from 'vue'
@@ -50,8 +49,6 @@ const closedSkipped = ref(0)
 const isLoading = ref(false)
 const isAdding = ref(false)
 const error = ref('')
-const isReserved = ref(false) // [예약했어요]를 켰는지
-const reservedTime = ref('')  // 예약 시각 "15:00"
 
 const picked = computed(() => places.value.find((place) => place.id === props.pickedId))
 // 결과·반경이 바뀌면 부모 지도에 핀과 원을 알려 줌 (가는 길이면 원 중심도 같이)
@@ -100,7 +97,7 @@ async function search(meters, center = props.position) {
   isLoading.value = true
   error.value = ''
   try {
-    const res = await askRecommend(props.tripId, center.lat, center.lng, meters, null, [], props.stop.placeId, isOnRoute.value ? props.nextFixed : null)
+    const res = await askRecommend(props.tripId, center.lat, center.lng, meters, null, props.stop.placeId, isOnRoute.value ? props.nextFixed : null)
     places.value = res.places
     closedSkipped.value = res.closedSkipped
   } catch (e) {
@@ -111,20 +108,12 @@ async function search(meters, center = props.position) {
   }
 }
 
-// [예약했어요] 켜기·끄기. 켤 때 기본 시각 = 지금 + 30분 뒤 가장 가까운 정각·30분
-// 11/17 주형: 기본 시각은 비워 두고 사용자가 고르게 (예전 기본값 "지금 + 30분"이라 12:18엔 13:00이 들어가 있었어요)
-function toggleReserved() {
-  isReserved.value = !isReserved.value
-}
-
-// 담기: 놓친 칸 자리에 넣고 바로 다음 목적지로 (예약했으면 그 시각 고정 일정으로)
+// 담기: 놓친 칸 자리에 넣고 바로 다음 목적지로
 async function addPicked() {
   if (isAdding.value) return
-  if (isReserved.value && !reservedTime.value) return showToast('예약 시각을 골라 주세요')
   isAdding.value = true
   try {
-    const time = isReserved.value ? reservedTime.value : null
-    const res = await insertPlace(props.tripId, picked.value.id, props.position.lat, props.position.lng, props.stop.id, null, time)
+    const res = await insertPlace(props.tripId, picked.value.id, props.position.lat, props.position.lng, props.stop.id, null)
     emit('added', res.message || picked.value.name + '(으)로 바꿨어요')
   } catch (e) {
     showToast(e.message)
@@ -158,18 +147,12 @@ async function addPicked() {
           <button type="button" class="iconbtn" aria-label="목록으로" @click="emit('update:pickedId', null)"><i class="ic i-close muted" aria-hidden="true"></i></button>
         </div>
         <p class="lp-place__dist tn">{{ pickedDistText }}</p>
-        <!-- 11/16 ③: 전화·앱으로 예약했으면 시각을 골라 🔒 고정 일정으로 -->
-        <div class="lp-reserve">
-          <button type="button" class="chip chip--sm" :class="{ 'is-on': isReserved }" :aria-pressed="isReserved" @click="toggleReserved"><i class="ic ic--s i-lock" aria-hidden="true"></i>예약했어요</button>
-          <input v-if="isReserved" v-model="reservedTime" type="time" step="600" class="lp-reserve__time tn" aria-label="예약 시각" />
-          <span v-else class="lp-reserve__help">예약했으면 눌러서 시각을 골라요</span>
-        </div>
         <div class="lp-actions">
           <button type="button" class="btn btn--secondary btn--md" @click="router.push('/place?id=' + encodeURIComponent(picked.id))">자세히</button>
           <!-- 11/17 주형: 네이버 가게 페이지에서 바로 예약 (주소가 있을 때만) -->
           <a v-if="picked.naverUrl" :href="picked.naverUrl" target="_blank" rel="noopener" class="btn btn--secondary btn--md">네이버 예약</a>
           <button type="button" class="btn btn--primary btn--md" :disabled="isAdding" @click="addPicked">
-            <i class="ic ic--s i-plus" aria-hidden="true"></i>{{ isAdding ? '담는 중…' : isReserved ? (reservedTime ? reservedTime + ' 예약으로 담기' : '예약 시각을 골라 주세요') : '담기 · 다음 목적지로' }}
+            <i class="ic ic--s i-plus" aria-hidden="true"></i>{{ isAdding ? '담는 중…' : '담기 · 다음 목적지로' }}
           </button>
         </div>
       </div>
@@ -212,9 +195,6 @@ async function addPicked() {
 </template>
 
 <style>
-.lp-reserve{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.lp-reserve__time{height:32px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--surface-raised);color:inherit;font:inherit}
-.lp-reserve__help{font-size:13px;color:var(--ink-muted)}
 .lp-names{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
 .lp-names__item{display:flex;justify-content:space-between;gap:8px;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .lp-names__rate{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}

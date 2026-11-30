@@ -24,13 +24,19 @@ public class AskSqlRunner {
 
     private final PlaceAskMapper placeAskMapper;
 
-    /** AI SQL 실행 → 찾은 장소 (AI SQL이 정한 순서). 3초가 넘거나 권한 밖이면 DB가 막고 예외가 남 */
-    @Transactional(readOnly = true) // SET LOCAL은 이 트랜잭션 안에서만 유지, 끝나면 원래 계정으로
+    /** 트랜잭션 내에서 조회 전용 권한을 적용하고 SQL 실행 시간을 3초로 제한 */
+    @Transactional(readOnly = true)
     public List<AskedPlace> run(SqlCheck check, AskSituation situation) {
         placeAskMapper.setRoleAskReader();
         placeAskMapper.setStatementTimeout();
-        List<String> ids = placeAskMapper.selectPlaceIdsBySql(check.getSql(), situation.getRoute(),
-                situation.getMe(), situation.getNext(), situation.getSlack(), situation.getPrev());
+        List<String> ids =
+        		placeAskMapper.selectPlaceIdsBySql(
+        				check.getSql(),
+        				situation.getRoute(),
+        				situation.getMe(),
+        				situation.getNext(),
+        				situation.getSlack(),
+        				situation.getPrev());
         if (ids.isEmpty()) {
             return new ArrayList<>();
         }

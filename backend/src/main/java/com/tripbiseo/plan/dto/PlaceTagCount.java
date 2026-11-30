@@ -1,4 +1,4 @@
-package com.tripbiseo.live.dto;
+package com.tripbiseo.plan.dto;
 
 import lombok.Data;
 

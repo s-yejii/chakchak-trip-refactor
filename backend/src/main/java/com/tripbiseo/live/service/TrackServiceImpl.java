@@ -23,8 +23,7 @@ import com.tripbiseo.trip.service.TripService;
 import lombok.RequiredArgsConstructor;
 
 /**
- * ④ GPS 저장·도착 판정, GPS 기록 조회·삭제.
- * 예전 코드: git show backend-v0:backend/src/main/java/com/tripbiseo/service/LiveService.java (track 메서드)
+ *  GPS 저장·도착 판정, GPS 기록 조회·삭제
  */
 @Service
 @RequiredArgsConstructor
@@ -43,7 +42,7 @@ public class TrackServiceImpl implements TrackService {
     private final TrackMapper trackMapper;
     private final TripService tripService;         // 도착·출발 기록은 trip_stop 주인(②)의 메서드로
     private final LiveTripReader liveTripReader;   // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
-    private final AutoAdjuster autoAdjuster;       // 늦게 떠났을 때 자동 일정 조정 (③ 11/08)
+    private final LateLeaveNotifier lateLeaveNotifier; // 늦게 떠났을 때 안내 (④ 도우미)
 
     /** GPS 한 점 저장 + 도착·출발 판정 */
     // 규칙: 지금 있는 칸은 하나만. 새 칸에 도착하면 전 칸은 다녀옴.
@@ -57,7 +56,7 @@ public class TrackServiceImpl implements TrackService {
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng());
 
         // 2. 지금 점 저장
-        LocalDateTime now = Geo.now().toLocalDateTime(); // 서버 지금 시각 (11/17)
+        LocalDateTime now = Geo.now().toLocalDateTime(); // 서버 지금 시각
         trackMapper.insertTrack(tripId, request.getLat(), request.getLng(), request.getAccuracy(), now);
 
         // 3. 판정할 수 없는 점이면 여기서 끝
@@ -257,7 +256,7 @@ public class TrackServiceImpl implements TrackService {
     /** 칸 출발 기록 (departed_at = 지금, state = done) */
     private void leaveStop(long memberId, long tripId, Stop stop) {
         tripService.departStop(memberId, tripId, stop.getId());
-        autoAdjuster.adjustAfterLeave(memberId, tripId, stop); // 늦게 떠났으면 뒤 일정을 밀거나 느슨한 곳을 줄이고 안내 (11/08)
+        lateLeaveNotifier.noticeAfterLeave(memberId, tripId, stop); // 늦게 떠났으면 다음 칸 도착이 늦어진다고 안내
     }
 
     /** 여행의 GPS 점 */

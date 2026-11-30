@@ -66,7 +66,6 @@ export const useReplanStore = defineStore('replan', () => {
   function isLateOffFor(id, fixedName) {
     return lateOffFor.value === id + ':' + fixedName
   }
-  const linkFit = ref(null) // 링크로 넣어 본 결과 { place, result } (POST /live/link-fit, 링크 추가 화면이 씀)
   const isLoading = ref(false)
   const error = ref('')
   let loadedAt = 0
@@ -173,7 +172,7 @@ export const useReplanStore = defineStore('replan', () => {
   }
 
   return {
-    tripId, position, trip, status, options, base, trimPlan, before, applied, plan, mutedLate, mutedFor, isMutedForever, isMutedFor, muteLate, muteFixed, lateOffFor, turnOffLate, isLateOffFor, linkFit, isLoading, error,
+    tripId, position, trip, status, options, base, trimPlan, before, applied, plan, mutedLate, mutedFor, isMutedForever, isMutedFor, muteLate, muteFixed, lateOffFor, turnOffLate, isLateOffFor, isLoading, error,
     stops, lateMin, basisStop, currentStop, canUndo,
     load, findOption, preview, trimList, apply, undo,
   }

@@ -21,8 +21,7 @@ import com.tripbiseo.plan.dto.PlanConditions;
 import com.tripbiseo.plan.dto.PlanDong;
 import com.tripbiseo.plan.mapper.AreaStatMapper;
 import com.tripbiseo.common.external.LocationSearchClient;
-import com.tripbiseo.live.dto.PlaceTagCount;
-import com.tripbiseo.live.service.PlaceTagReader;
+import com.tripbiseo.plan.dto.PlaceTagCount;
 import com.tripbiseo.trip.dto.Place;
 import com.tripbiseo.trip.service.PlaceService;
 
@@ -49,7 +48,7 @@ public class PlanCandidateFinder {
     private static final int KIND_LIMIT = 25;       // 종류마다 후보 수 (평점 순)
     private static final int SIGHT_KIND_LIMIT = 80; // 관광·전시·쇼핑은 더 많이 받고, 고른 구 밖은 keepInAreas가 뺌
     private static final List<String> SIGHT_KINDS = List.of("tour", "culture", "shop");
-    // 화면 태그 코드 → ④ PlaceTagReader가 리뷰에서 세는 태그 이름
+    // 화면 태그 코드 → PlaceTagReader가 리뷰에서 세는 태그 이름
     // 종류 코드 → 프롬프트·안내에 쓰는 이름 (PlaceMapper kindCase와 같은 코드)
     private static final String TOUR_KIND = "tour";
     private static final String SHOP_KIND = "shop";
@@ -89,7 +88,7 @@ public class PlanCandidateFinder {
     private final PlaceService placeService;
     private final AreaStatMapper areaStatMapper; // 고른 동 안의 장소
     private final LocationSearchClient locationSearchClient; // 들를 곳 보충 (카카오)
-    private final PlaceTagReader placeTagReader; // 리뷰 태그 세기 (④ 도우미를 같이 씀)
+    private final PlaceTagReader placeTagReader; // 리뷰 태그 세기
 
     /** "내 위치·여기·근처"라고 했거나 지역이 비어 있으면 내 위치 기준 */
     public boolean isNearMe(String region) {

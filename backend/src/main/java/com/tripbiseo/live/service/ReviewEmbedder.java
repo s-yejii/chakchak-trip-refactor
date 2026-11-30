@@ -38,12 +38,13 @@ public class ReviewEmbedder {
     // 질문 글 → 좌표. ConcurrentHashMap: 여러 요청이 동시에 읽고 써도 안전한 Map
     private final Map<String, float[]> queryCache = new ConcurrentHashMap<>();
 
-    @Value("${GEMINI_API_KEY:}")
-    private String apiKey;
-    @Value("${GEMINI_EMBED_MODEL:gemini-embedding-001}")
-    private String model;
+    private final String apiKey;
+    private final String model;
 
-    public ReviewEmbedder() {
+    public ReviewEmbedder(@Value("${GEMINI_API_KEY:}") String apiKey,
+                          @Value("${GEMINI_EMBED_MODEL:gemini-embedding-001}") String model) {
+        this.apiKey = apiKey;
+        this.model = model;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
         factory.setReadTimeout(READ_TIMEOUT_MS);

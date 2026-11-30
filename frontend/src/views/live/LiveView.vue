@@ -40,7 +40,6 @@ import NearSearch from '@/components/after/NearSearch.vue'
 import SimilarSearch from '@/components/live/SimilarSearch.vue'
 import LiveTour from '@/components/live/LiveTour.vue'
 import { isTourDone, markTourDone } from '@/utils/liveTour'
-import LinkAddSheet from '@/components/live/LinkAddSheet.vue'
 import { useReplanStore } from '@/stores/replan'
 
 const MUTE_AGAIN_MIN = 10 // "그냥 갈게요" 뒤 이만큼 더 늦어지면 다시 알림
@@ -64,7 +63,7 @@ const info = ref(null) // 정보창을 연 다녀온 곳 { id, x, y }
 const segCard = ref(null) // 이동 칩을 누른 카드
 // 위쪽 배너는 한 장만 (11/08 주형: 알림이 겹쳐서 뭐가 뭔지 모르겠음). 저절로 사라지지 않고, 발표자가 위로 밀거나 눌러야 닫힘
 //   (11/08 주형: "알림은 내가 눌러서 끄기 전에는 없애지 마") · 새 알림이 오면 이전 것과 바꿔치기
-// 자동 일정 조정 안내 (서버가 늦게 떠난 걸 보고 뒤 일정을 밀거나 줄였을 때): 위쪽 배너 한 장 (닫을 때까지)
+// 늦게 떠남 안내 (서버가 늦게 떠난 걸 보고 다음 칸 도착이 늦어진다고 알릴 때): 위쪽 배너 한 장 (닫을 때까지)
 watch(() => (status.value && status.value.adjust ? status.value.adjust.key : null), (key) => {
   if (!key) return
   const adjust = status.value.adjust
@@ -81,7 +80,6 @@ const nearPickedId = ref(null)
 const isMapFailed = ref(false)
 const isFinishing = ref(false)
 const fabOpen = ref(false) // + 버튼 메뉴
-const linkOpen = ref(false) // 링크로 장소 추가
 
 // 여행 칸 (id → 칸): state(skipped)·arrivedAt·departedAt을 봐요
 const tripStopMap = computed(() => {
@@ -705,14 +703,6 @@ function runFab(action) {
 function openToday() {
   router.push('/trips/today?id=' + live.tripId.value + '&back=' + encodeURIComponent('/live'))
 }
-function openLink() {
-  linkOpen.value = true
-}
-async function onLinkAdded(message) {
-  linkOpen.value = false
-  showToast(message)
-  await live.refresh()
-}
 
 function openAsk() {
   asking.value = true
@@ -968,7 +958,6 @@ function finishTour() {
         <div v-if="fabOpen" class="live-fab-dim" @click="fabOpen = false"></div>
         <div v-if="!adding && !asking" class="live-fab" data-sheet-follow>
           <div v-if="fabOpen" class="live-fab__list" role="menu" aria-label="더 보기">
-            <button type="button" role="menuitem" class="live-fab__item" @click="runFab(openLink)"><span class="live-fab__text">링크 추가</span><span class="live-fab__ic live-fab__ic--link"><i class="ic i-link" aria-hidden="true"></i></span></button>
             <button type="button" role="menuitem" class="live-fab__item" @click="runFab(openToday)"><span class="live-fab__text">내 일정 {{ doneCount }}/{{ stops.length }}</span><span class="live-fab__ic live-fab__ic--plan"><i class="ic i-calendar" aria-hidden="true"></i></span></button>
             <button type="button" role="menuitem" class="live-fab__item" @click="runFab(share)"><span class="live-fab__text">일정 공유</span><span class="live-fab__ic live-fab__ic--share"><i class="ic i-share" aria-hidden="true"></i></span></button>
           </div>
@@ -978,7 +967,6 @@ function finishTour() {
         </div>
 
         <!-- 링크로 장소 추가 -->
-        <LinkAddSheet v-if="linkOpen" :trip-id="live.tripId.value" :position="live.position.value" @close="linkOpen = false" @added="onLinkAdded" />
 
         <!-- 근처 찾기 (⑤) -->
         <!-- 일정에 넣기 → 넣을 자리 고르기 (④ 11/13): 패널 자리에 띄우고, 패널은 숨기기만 (닫으면 대화·검색 결과 그대로) -->
@@ -1107,7 +1095,6 @@ function finishTour() {
    작은 버튼은 40px로 메인(44px)보다 조금 작게 → 무엇이 메인인지 보이게. 가운데 줄이 맞게 오른쪽 2px */
 .scr-Live .live-fab__text { padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink); background: #fff; box-shadow: 0 2px 8px rgba(24, 33, 58, .14); }
 .scr-Live .live-fab__ic { width: 40px; height: 40px; margin-right: 2px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 3px 10px rgba(24, 33, 58, .22); transition: transform .15s; }
-.scr-Live .live-fab__ic--link { background: linear-gradient(160deg, #3FA6DC, var(--sky)); }
 .scr-Live .live-fab__ic--plan { background: linear-gradient(160deg, #4A86E8, #2F6BD0); }
 .scr-Live .live-fab__ic--share { background: linear-gradient(160deg, #4F74C2, var(--focus-ring)); }
 .scr-Live .live-fab__item:hover .live-fab__ic, .scr-Live .live-fab__item:focus-visible .live-fab__ic { transform: scale(1.06); }

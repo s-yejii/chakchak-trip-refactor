@@ -14,8 +14,6 @@ import org.springframework.stereotype.Service;
 import com.tripbiseo.common.exception.ApiException;
 import com.tripbiseo.common.external.Route;
 import com.tripbiseo.common.external.RouteClient;
-import com.tripbiseo.common.external.RouteGuide;
-import com.tripbiseo.common.external.RouteGuideClient;
 import com.tripbiseo.common.util.Geo;
 import com.tripbiseo.live.dto.AreaInfo;
 import com.tripbiseo.live.dto.FixedStatus;
@@ -47,9 +45,8 @@ public class StatusServiceImpl implements StatusService {
     private static final int PRECISE_ROUTE_COUNT = 3;   // 가까운 3구간만 진짜 길찾기, 나머지는 거리로 추정
     private static final Set<String> MEAL_KINDS = Set.of("food", "cafe", "bar"); // 놓침 카드를 띄울 장소 종류 (PlaceMapper kindCase 값, 11/12)
     private static final int LATE_STEP_MIN = 10;        // late- 알림과 같은 간격: 10분 더 늦어질 때마다만 가장 빠른 방법을 다시 계산
-    private static final String CLOSE_WORD = "에 영업이 끝나요"; // ② OpeningHours가 도착 때 닫혀 있으면 붙이는 끝말 ("22:00에 영업이 끝나요")
 
-    private final AutoAdjuster autoAdjuster; // 최근 자동 일정 조정 안내 (③ 11/08)
+    private final LateLeaveNotifier lateLeaveNotifier; // 최근 늦게 떠남 안내 (④ 도우미)
     private final LiveTripReader liveTripReader;         // 공통 오류 검사 + 진행 중인 여행 (④ 도우미)
     private final PlaceService placeService;             // 장소 영업 정보 (②)
     private final RouteClient routeClient;               // 이동 시간 (후보 비교는 isPrecise=false)
@@ -57,16 +54,13 @@ public class StatusServiceImpl implements StatusService {
     private final LiveAlertMaker liveAlertMaker;         // 출발 알림·맨 위 알림 만들기 (④ 도우미)
     private final LiveWeatherChecker liveWeatherChecker; // 비 소식 + 비 맞을 야외 일정 (④ 도우미)
     private final NotificationService notificationService; // 맨 위 알림을 알림함에도 남김 (①)
-    private final RouteGuideClient routeGuideClient;     // 택시 길찾기(TMAP 자동차): 놓침 카드에 택시 도착·요금 (11/17)
-    private final TransferFinder transferFinder;         // 가장 빠른 방법 (④ 도우미, 놓침 판단)
-    // "칸 id-늦음 단계" → 가장 빠른 방법으로 가도 남는 여유(분). 여러 요청이 동시에 써도 안전한 Map이라 ConcurrentHashMap (TMAP 호출 줄이기)
-    private final Map<String, Integer> fastestSlackCache = new ConcurrentHashMap<>();
-    private final Map<String, RouteGuide> taxiGuideCache = new ConcurrentHashMap<>(); // 놓침 카드 택시 길 (같은 늦음 단계면 다시 안 부름)
+    // "칸 id-늦음 단계" → 대중교통으로 바로 가도 남는 여유(분). 여러 요청이 동시에 써도 안전한 Map이라 ConcurrentHashMap (길찾기 호출 줄이기)
+    private final Map<String, Integer> transitSlackCache = new ConcurrentHashMap<>();
 
     /** 지금 상황 다시 계산 */
     @Override
     public StatusResponse getStatus(long memberId, long tripId, LocationRequest request) {
-        // 1단계: now, currentStopId, stops[] / 2단계: eta, next / 3단계: fixed, reach, hint, area
+        // 1단계: now, currentStopId, stops[] / 2단계: eta, next / 3단계: fixed, reach, area
         // 4단계: leave, alert / 5단계: 영업 정보 / 6단계: weather / 7단계: replan
         Trip trip = liveTripReader.getOngoingTrip(memberId, tripId, request.getLat(), request.getLng()); // 공통 오류 검사
         double lat = request.getLat();
@@ -94,21 +88,18 @@ public class StatusServiceImpl implements StatusService {
         }
         response.setNext(getNextRoute(trip, nextStop, lat, lng));
         response.setFixed(toFixedStatus(fixedStop, etaMap, slack));
-        response.setHint(getHint(todayStops, fixedStop, slack, reachMap));
-        response.setArea(getArea(fixedStop, nextStop, slack, etaMap, lat, lng));
+        response.setArea(getArea(fixedStop, nextStop, slack, etaMap));
 
         // 알림은 LiveAlertMaker, 날씨는 LiveWeatherChecker가 (계산 결과를 context 하나로 넘김)
         StatusContext context = toContext(todayStops, current, nextStop, fixedStop, slack, etaMap, openMap);
-        context.setFastestSlack(getFastestSlack(fixedStop, slack, lat, lng)); // 어떤 방법으로도 못 갈때 (lost-·늦음 카드 문구)
-        setTaxi(context, fixedStop, lat, lng); // 놓침 카드 "택시로 가도 12:45 도착 · 약 N원" (11/17)
+        context.setTransitSlack(getTransitSlack(trip, fixedStop, slack, lat, lng)); // 대중교통으로 바로 가도 못 갈 때 (lost- 놓침 카드)
         context.setFixedMeal(fixedStop != null && mealStopIds.contains(fixedStop.getId())); // 놓침 문구: 식당이면 "예약 시각", 아니면 "약속 시각" (11/12)
         context.setWeather(liveWeatherChecker.check(lat, lng, context)); // 알림(rain-)도 이 값을 씀
         response.setWeather(context.getWeather());
         LeaveInfo leave = liveAlertMaker.makeLeave(context);
-        response.setLeave(leave);
         LiveAlert alert = liveAlertMaker.makeAlert(context, leave); // 알람 만들기
         response.setAlert(alert);
-        response.setAdjust(autoAdjuster.getRecent(tripId));
+        response.setAdjust(lateLeaveNotifier.getRecent(tripId));
         sendAlertNotice(memberId, tripId, alert);
 
         // 7단계: 다시 짜는 게 좋은지 (알림과 같은 기준이라 LiveAlertMaker가 판단)
@@ -144,7 +135,7 @@ public class StatusServiceImpl implements StatusService {
         return parts[0] + "-" + parts[1];
     }
 
-    /** 남은 칸마다 예상 도착 시각(자정부터 센 분). key = 칸 id. 앞 칸 출발 시각에 이동 시간을 차례로 더해 감. 구간 길은 routeMap에 담음 */
+    /** 남은 칸마다 예상 도착 시각*/
     private Map<Long, Integer> getEtaMap(Trip trip, List<Stop> todayStops, Stop current, double lat, double lng,
                                          Map<Long, Route> routeMap) {
         Map<Long, Integer> etaMap = new HashMap<>();
@@ -229,34 +220,8 @@ public class StatusServiceImpl implements StatusService {
         return fixed;
     }
 
-    /** 고정 일정에 늦을 때만 조언 한 줄 (그대로 갈 수 있는 곳 / 시간만 줄이면 되는 곳) */
-    private String getHint(List<Stop> todayStops, Stop fixedStop, Integer slack, Map<Long, String> reachMap) {
-        if (slack == null || slack >= 0) {
-            return null;
-        }
-        String okName = null;
-        String tightName = null;
-        for (Stop stop : todayStops) {
-            String reach = reachMap.get(stop.getId());
-            if (okName == null && "ok".equals(reach)) {
-                okName = stop.getName();
-            }
-            if (tightName == null && "tight".equals(reach)) {
-                tightName = stop.getName();
-            }
-        }
-        if (tightName != null) {
-            String okPart = okName == null ? "" : okName + "은(는) 그대로 갈 수 있어요! ";
-            return okPart + tightName + " 시간만 줄이면 " + fixedStop.getName() + "에 맞출 수 있어요.";
-        }
-        if (okName != null) {
-            return okName + "은(는) 그대로 갈 수 있어요. 한 곳을 빼면 " + fixedStop.getName() + "에 맞출 수 있어요.";
-        }
-        return null;
-    }
-
     /** '지금 갈 수 있는 구역' 기준: 고정 일정(없으면 다음 일정)까지 여유. 남은 일정이 없으면 null */
-    private AreaInfo getArea(Stop fixedStop, Stop nextStop, Integer slack, Map<Long, Integer> etaMap, double lat, double lng) {
+    private AreaInfo getArea(Stop fixedStop, Stop nextStop, Integer slack, Map<Long, Integer> etaMap) {
         Stop basis = fixedStop != null ? fixedStop : nextStop;
         if (basis == null) {
             return null;
@@ -267,10 +232,6 @@ public class StatusServiceImpl implements StatusService {
         } else {
             area.setSlackMin(Geo.toMinutes(nextStop.getTime()) - etaMap.get(nextStop.getId()));
         }
-        area.setBasis(basis.getName());
-        area.setBasisTime(basis.getTime());
-        area.setLat(lat);
-        area.setLng(lng);
         return area;
     }
 
@@ -356,7 +317,6 @@ public class StatusServiceImpl implements StatusService {
             Place place = findPlace(stop.getPlaceId());
             if (place != null) {
                 OpenInfo open = placeService.getOpenInfo(place, today, etaMap.get(stop.getId()), liveStopFinder.getStay(stop));
-                fixClosedReason(open, place, today);
                 openMap.put(stop.getId(), open);
                 if (MEAL_KINDS.contains(place.getKind())) {
                     mealStopIds.add(stop.getId()); // 11/12: 놓침 카드·"못 가게 됐어요" 버튼은 식당·카페·술집만 (KTX 등은 빠짐)
@@ -366,52 +326,21 @@ public class StatusServiceImpl implements StatusService {
         return openMap;
     }
 
-    /**
-     * "22:00에 영업이 끝나요"를 지금 시각 기준으로 나눔 (11/13 ④).
-     * ②는 도착 시각만 알아서 이미 닫은 곳도 "끝나요"라고 함 → 지금도 닫혔으면 "끝났어요", 지금은 열렸으면 "도착 전 …"
-     */
-    private void fixClosedReason(OpenInfo open, Place place, LocalDate today) {
-        String reason = open.getClosedReason();
-        if (reason == null || !reason.endsWith(CLOSE_WORD)) {
-            return; // 휴무·문 열기 전·영업 중은 그대로
-        }
-        String nowReason = placeService.getOpenInfo(place, today, Geo.nowMinutes(), 0).getClosedReason();
-        boolean isClosedNow = nowReason != null && nowReason.endsWith(CLOSE_WORD);
-        if (isClosedNow) {
-            open.setClosedReason(open.getCloseAt() + "에 영업이 끝났어요");
-        } else {
-            open.setClosedReason("도착 전 " + reason);
-        }
-    }
 
-    /** 어떤 방법으로도 못 닿을 때(놓침)만: 지금 택시로 바로 가면 도착 시각·요금 (TMAP 자동차 길찾기 실제 값, 못 받으면 비워 둠) */
-    private void setTaxi(StatusContext context, Stop fixedStop, double lat, double lng) {
-        if (fixedStop == null || context.getFastestSlack() == null || context.getFastestSlack() >= 0) {
-            return;
-        }
-        String cacheKey = fixedStop.getId() + "-" + (-context.getSlack()) / LATE_STEP_MIN;
-        RouteGuide taxi = taxiGuideCache.computeIfAbsent(cacheKey, key -> routeGuideClient.getGuide(lat, lng, fixedStop.getLat(), fixedStop.getLng(), "car"));
-        if (taxi == null || !taxi.isAvailable()) {
-            return;
-        }
-        context.setTaxiArrive(Geo.nowMinutes() + taxi.getMinutes());
-        context.setTaxiFare(taxi.getFare());
-    }
-
-    /** 고정 일정에 늦을 때: 가장 빠른 방법으로 지금 바로 가도 남는 여유(분). 안 늦으면 null (11/12 ④) */
-    private Integer getFastestSlack(Stop fixedStop, Integer slack, double lat, double lng) {
+    /** 고정 일정에 늦을 때: 남은 곳을 다 건너뛰고 지금 대중교통으로 바로 가도 남는 여유(분). 안 늦으면 null */
+    private Integer getTransitSlack(Trip trip, Stop fixedStop, Integer slack, double lat, double lng) {
         if (slack == null || slack >= 0) {
-            return null; // 안 늦으면 계산 안 함 (TMAP 호출 줄이기)
+            return null; // 안 늦으면 계산 안 함 (길찾기 호출 줄이기)
         }
         String cacheKey = fixedStop.getId() + "-" + (-slack) / LATE_STEP_MIN;
-        Integer cached = fastestSlackCache.get(cacheKey);
+        Integer cached = transitSlackCache.get(cacheKey);
         if (cached != null) {
             return cached;
         }
-        int fastestMinutes = transferFinder.findFastestMinutes(lat, lng, fixedStop.getLat(), fixedStop.getLng());
-        int fastestSlack = Geo.toMinutes(fixedStop.getTime()) - (Geo.nowMinutes() + fastestMinutes);
-        fastestSlackCache.put(cacheKey, fastestSlack);
-        return fastestSlack;
+        int transitMinutes = routeClient.getRoute(lat, lng, fixedStop.getLat(), fixedStop.getLng(), "transit", trip.getTransports(), true).getMinutes();
+        int transitSlack = Geo.toMinutes(fixedStop.getTime()) - (Geo.nowMinutes() + transitMinutes);
+        transitSlackCache.put(cacheKey, transitSlack);
+        return transitSlack;
     }
 
     /** 장소 하나 (지워진 장소면 404 대신 null → 영업 정보 없이 계속) */

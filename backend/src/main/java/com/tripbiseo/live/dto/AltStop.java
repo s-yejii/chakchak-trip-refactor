@@ -17,8 +17,4 @@ public class AltStop {
     private String eta;         // 고정 일정은 계획 시각
     private Integer moveMin;    // 앞에서 오는 이동 분
     private String change;      // "60분 → 30분" 또는 "새로 추가", 안 바뀌면 null
-    private String closedReason;
-    private String closeAt;
-    private Boolean closingSoon;
-    private String naverUrl;    // DB에 없는 새 장소일 때만
 }
