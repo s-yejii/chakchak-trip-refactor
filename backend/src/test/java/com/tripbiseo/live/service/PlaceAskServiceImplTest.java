@@ -74,9 +74,9 @@ class PlaceAskServiceImplTest {
         askSqlRunner = mock(AskSqlRunner.class);
         placeService = mock(PlaceService.class);
         locationSearchClient = mock(LocationSearchClient.class);
-        placeAskService = new PlaceAskServiceImpl(liveTripReader, statusService, routeClient, aiService,
+        placeAskService = new PlaceAskServiceImpl(liveTripReader, aiService,
                 new SqlPromptMaker(), new SqlChecker(), askSqlRunner, placeService, new WalkRanker(routeClient),
-                mock(ReviewRagService.class), locationSearchClient);
+                mock(ReviewRagService.class), new AskSituationMaker(statusService, routeClient, locationSearchClient));
 
         when(liveTripReader.getOngoingTrip(anyLong(), anyLong(), any(), any())).thenReturn(makeTrip());
         when(statusService.getStatus(anyLong(), anyLong(), any())).thenReturn(makeStatus());
