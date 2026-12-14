@@ -149,11 +149,12 @@ public class TrackServiceImpl implements TrackService {
         if (recent.size() < STAY_POINTS) {
             return null;
         }
-        // 공원 안 카페처럼 더 구체적인 곳을 먼저 봄
+        // findStayingPointStop 일반장소
         Stop pointStop = findStayingPointStop(stops, recent, areaList.get(0));
         if (pointStop != null) {
             return pointStop;
         }
+        // findWalkingAreaStop 경계장소
         return findWalkingAreaStop(stops, recent, areaList);
     }
 

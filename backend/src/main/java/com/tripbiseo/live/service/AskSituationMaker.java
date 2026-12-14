@@ -27,9 +27,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * ④ AI에게 묻기의 "준비": AI SQL의 빈칸(:me, :next, :route, :slack, :prev)에 넣을 값을 모아요.
- * "강남역 근처"처럼 다른 곳 기준이면 :me를 그곳으로 옮기는 것도 여기서 해요.
- * PlaceAskServiceImpl이 너무 커서(주입 11개) 준비만 따로 뺌. SQL 받기·검사·실행은 PlaceAskServiceImpl이 해요.
- * PlaceAskServiceImpl 안에서만 쓰는 도우미라 인터페이스 없이 @Component (AlternativeApplier와 같은 방식).
+ * PlaceAskServiceImpl 안에서만 씀
  */
 @Component
 @RequiredArgsConstructor
@@ -49,7 +47,7 @@ public class AskSituationMaker {
     private final RouteClient routeClient;       // 걸어가는 구간인지 (공통)
     private final LocationSearchClient locationSearchClient; // "강남역 근처"처럼 다른 곳 이름 → 좌표 (카카오 검색, 공통)
 
-    /** 빈칸 값: 내 위치는 항상, 다음 칸·여유는 남은 일정이 있으면, 가는 길은 걸어가는 구간일 때만, 앞 결과는 이어지는 질문일 때만 */
+    /** 현재 위치·이동 경로·다음 목적지·여유시간*/
     public AskSituation collect(long memberId, long tripId, Trip trip, double lat, double lng, List<String> prevPlaceIds) {
         StatusResponse status = statusService.getStatus(memberId, tripId, toLocation(lat, lng));
         AskSituation situation = new AskSituation();
